@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -148,7 +146,7 @@ RECOG.DirectFactorsFinder := function(gens,facgens,k,eq)
   od;
 
   if Length(o) < k then
-      Info(InfoRecog,1,"Strange, found fewer direct factors than expected!");
+      Info(InfoRecog,2,"Strange, found fewer direct factors than expected!");
       return fail;
   fi;
 
@@ -185,10 +183,31 @@ RECOG.DirectFactorsAction := function(data,el)
   return PermList(res);
 end;
 
+RECOG.TryDirectFactorsAction := function(ri,G,facgens,mult)
+  local H,hom,orb;
+
+  orb := RECOG.DirectFactorsFinder(GeneratorsOfGroup(G), facgens, mult,
+                                   ri!.isequal);
+  if orb = fail then
+      return fail;
+  fi;
+
+  H := GroupWithGenerators(orb[2]);
+  hom := GroupHomByFuncWithData(G,H,RECOG.DirectFactorsAction,
+             rec( o := orb[1], eq := ri!.isequal ) );
+  SetHomom(ri,hom);
+  Setmethodsforimage(ri,FindHomDbPerm);
+  Setimmediateverification(ri,true);
+  Info(InfoRecog,2,"D247: Success, found D7 with action on ",
+       mult," direct factors.");
+  ri!.comment := "D7TensorInduced";
+  return Success;
+end;
+
 RECOG.IsPower := function(d)
   local f, e, g, l, dd;
   # Intended for small d
-  f := Collected(Factors(d));
+  f := Collected(FactorsInt(d));
   e := List(f,x->x[2]);
   g := Gcd(e);
   d := DivisorsInt(g);
@@ -208,7 +227,8 @@ RECOG.SortOutReducibleNormalSubgroup :=
     # Only call this with absolutely irreducible G!
     # Only call this if we already know that G is not C3!
 
-    local H,a,basis,collf,conjgensG,f,hom,homcomp,homs,homsimg,kro,o,r,subdim;
+    local H,a,basis,collf,conjgensG,dim,f,hom,homcomp,homs,homsimg,kro,mult,o,
+          r,res,subdim;
 
     f := ri!.field;
     collf := MTX.CollectedFactors(m);
@@ -230,23 +250,31 @@ RECOG.SortOutReducibleNormalSubgroup :=
         fi;
         homs := MTX.Homomorphisms(collf[1][1],m);
         basis := Concatenation(homs);
-# FIXME: This will go:
-        ConvertToMatrixRep(basis,Size(f));
+        ConvertToMatrixRep(basis,f);
         subdim := MTX.Dimension(collf[1][1]);
-        r := rec(t := basis, ti := basis^-1,
+        r := rec(t := basis, ti := basis^-1, field := f,
                  blocksize := MTX.Dimension(collf[1][1]));
         # Note that we already checked for semilinear, so we know that
         # the irreducible N-submodule is absolutely irreducible!
         # Now we believe to have a tensor decomposition:
         conjgensG := List(GeneratorsOfGroup(G),x->r.t * x * r.ti);
-        kro := List(conjgensG,g->RECOG.IsKroneckerProduct(g,r.blocksize));
+        kro := List(conjgensG,g->RECOG.IsKroneckerProduct(g,r));
         if not ForAll(kro, k -> k[1]) then
             Info(InfoRecog,1,"VERY, VERY, STRANGE!");
             Info(InfoRecog,1,"False alarm, was not a tensor decomposition.");
-            ErrorNoReturn("This should never have happened (346), tell Max.");
+            dim := MTX.Dimension(m);
+            mult := First([2..20],i->subdim^i = dim);
+            if mult <> fail then
+                res := RECOG.TryDirectFactorsAction(ri,G,ngens,mult);
+                if res = Success then
+                    return Success;
+                fi;
+            fi;
+            return TemporaryFailure;
         fi;
 
         H := GroupWithGenerators(conjgensG);
+        r.stamp := "D247";
         hom := GroupHomByFuncWithData(G,H,RECOG.HomDoBaseChange,r);
         SetHomom(ri,hom);
 
@@ -270,9 +298,7 @@ RECOG.SortOutReducibleNormalSubgroup :=
         return TemporaryFailure;
     fi;
     homsimg := BasisVectors(Basis(VectorSpace(f,Concatenation(homs))));
-    homcomp := MutableCopyMat(homsimg);
-# FIXME: This will go:
-ConvertToMatrixRep(homcomp,Size(f));
+    homcomp := RECOG.MutableCopyMatOverField(homsimg,f);
     TriangulizeMat(homcomp);
     o := Orb(G,homcomp,OnSubspacesByCanonicalBasis,rec(storenumbers := true));
     Enumerate(o,QuoInt(ri!.dimension,Length(homcomp)));
@@ -314,7 +340,7 @@ RECOG.SortOutReducibleSecondNormalSubgroup :=
     # Only call this if we already know that G is not C3!
     # Only call this if the upper normal subgroup was still irreducible!
 
-    local H,collf,dim,hom,mult,orb,subdim;
+    local collf,dim,mult,res,subdim;
 
     collf := MTX.CollectedFactors(mm);
     if Length(collf) = 1 then
@@ -322,18 +348,8 @@ RECOG.SortOutReducibleSecondNormalSubgroup :=
         dim := MTX.Dimension(mm);
         mult := First([2..20],i->subdim^i = dim);
         if mult <> fail then
-            orb := RECOG.DirectFactorsFinder(GeneratorsOfGroup(G),
-                                             nngens,mult,ri!.isequal);
-            if orb <> fail then
-                H := GroupWithGenerators(orb[2]);
-                hom := GroupHomByFuncWithData(G,H,
-                           RECOG.DirectFactorsAction,
-                           rec( o := orb[1], eq := ri!.isequal) );
-                SetHomom(ri,hom);
-                Setmethodsforimage(ri,FindHomDbPerm);
-                Info(InfoRecog,2,"D247: Success, found D7 with action",
-                     " on ",mult," direct factors.");
-                ri!.comment := "D7TensorInduced";
+            res := RECOG.TryDirectFactorsAction(ri,G,nngens,mult);
+            if res = Success then
                 return Success;
             else
                 Info(InfoRecog,2,"D247: Did not find direct factors!");
@@ -344,19 +360,33 @@ RECOG.SortOutReducibleSecondNormalSubgroup :=
     else
         Info(InfoRecog,2,"D247: Restriction not homogeneous!");
     fi;
-    return fail; # FIXME: fail = TemporaryFailure here really correct?
+    return TemporaryFailure; # FIXME: TemporaryFailure here really correct?
   end;
 
 #! @BeginChunk D247
-#! TODO
+#! This method looks for the same reductions as
+#! <Ref Subsect="FindElmOfEvenNormal" Style="Text"/>, in the classes D2, D4
+#! and D7 of <Cite Key="Neu09" Where="Sections VI.(1.2), VI.(1.4) and VI.(1.7)"/>,
+#! with a simpler search. It takes an involution <M>x</M> of <A>G</A>
+#! and computes a probable generating set of its normal closure <M>N</M>.
+#! If <M>N</M> acts reducibly, <C>RECOG.SortOutReducibleNormalSubgroup</C>
+#! maps <A>G</A> to the permutation action on the homogeneous components (D2)
+#! or to a tensor decomposition (D4). If <M>N</M> acts irreducibly and
+#! <M>d</M> is a proper power, the method repeats the search inside
+#! <M>N</M> and hands a reducible normal subgroup of <M>N</M> to
+#! <C>RECOG.SortOutReducibleSecondNormalSubgroup</C> (D7). After each failed
+#! attempt, <C>RECOG.InvolutionJumper</C> replaces <M>x</M> by another
+#! involution; after ten attempts the method returns
+#! <K>TemporaryFailure</K>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "D247",
+BindRecogMethod("FindHomMethodsProjective", "D247",
 "play games to find a normal subgroup",
-function(ri, G)
+function(ri)
   # We try to produce an element of a normal subgroup by playing
   # tricks.
-  local CheckNormalClosure,f,i,res,x,ispower;
+  local G,CheckNormalClosure,f,i,res,x,ispower;
 
+  G := Grp(ri);
   RECOG.SetPseudoRandomStamp(G,"D247");
 
   CheckNormalClosure := function(x)
@@ -368,7 +398,7 @@ function(ri, G)
     if MTX.IsIrreducible(m) then
         if not ispower then
             Info(InfoRecog,4,"Dimension is no power!");
-            return fail; # FIXME: fail = TemporaryFailure here really correct?
+            return TemporaryFailure; # FIXME: TemporaryFailure here really correct?
         fi;
         # we want to look for D7 here, using the same trick again:
         count := 0;
@@ -387,7 +417,7 @@ function(ri, G)
         if not MTX.IsIrreducible(mm) then
             return RECOG.SortOutReducibleSecondNormalSubgroup(ri,G,nngens,mm);
         fi;
-        return fail; # FIXME: fail = TemporaryFailure here really correct?
+        return TemporaryFailure; # FIXME: TemporaryFailure here really correct?
     fi;
     if InfoLevel(InfoRecog) >= 2 then Print("\n"); fi;
     Info(InfoRecog,2,"D247: Seem to have found something!");
@@ -406,7 +436,7 @@ function(ri, G)
   for i in [1..9] do
       if InfoLevel(InfoRecog) >= 2 then Print(".\c"); fi;
       res := CheckNormalClosure(x);
-      if res in [true,false] then
+      if res in [Success,NeverApplicable] then
           return res;
       fi;
       x := RECOG.InvolutionJumper(ri!.pr,RECOG.ProjectiveOrder,x,100,true);
@@ -417,7 +447,7 @@ function(ri, G)
       fi;
   od;
   res := CheckNormalClosure(x);
-  if res in [true,false] then
+  if res in [Success,NeverApplicable] then
       return res;
   fi;
   if InfoLevel(InfoRecog) >= 2 then Print("\n"); fi;

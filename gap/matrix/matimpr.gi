@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Alice Niemeyer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -16,44 +14,6 @@
 ##  This should better be (and is now) called "LowIndex".
 ##
 #############################################################################
-
-#############################################################################
-##
-#F  OrbitSubspaceWithLimit( <grp>, <U>, <max> ) . . . . . . orbit of subspace
-##
-##  Compute the orbit of a subspace but return fail if the orbit has
-##  more than <max> elements.
-##
-# RECOG.OrbitSubspaceWithLimit := function( grp, U, max )
-# 
-#     local   orb,  orbset, new,  pnt,  img,  gen, gens;
-# 
-#     gens := GeneratorsOfGroup(grp);
-# 
-#     # start with the singleton orbit
-#     orb := [ U ];
-#     orbset := [ U ];
-# 
-#     # loop over all points found
-#     for pnt  in orb  do
-# 
-#         # apply all generators <gen>
-#         for gen  in gens  do
-#             img := OnSubspacesByCanonicalBasis( pnt, gen );
-# 
-#             # add the image <img> to the orbit if it is new
-#             # can perhaps be improved (is now)
-#             if not img in orbset then
-#                 Add( orb, img );
-#                 AddSet( orbset, img );
-#                 if Length(orb) > max then return fail; fi;
-#             fi;
-# 
-#         od;
-# 
-#     od;
-#     return orbset;
-# end;
 
 #
 #  Test if the module hm already has a submodule with a
@@ -67,15 +27,12 @@ RECOG.IndexMaxSub := function( hm, grp, d )
     local dim,dimnew,f,i,lastorb,lastsub,orb,sp,spnew,sub,subdim;
 
     # Here is the invariant subspace
-    sub := MTX.ProperSubmoduleBasis(hm);
-    sub := MutableCopyMat( sub );  # make mutable copy
-    # FIXME: this will be unnecessary:
-    ConvertToMatrixRep(sub,hm.field);
+    sub := RECOG.MutableCopyMatOverField(MTX.ProperSubmoduleBasis(hm),
+                                         hm.field);
     lastsub := fail;
     lastorb := fail;
     repeat
         TriangulizeMat(sub); # Find Hermite Normal Form
-        #orb := RECOG.OrbitSubspaceWithLimit(grp, sub, 4 * d );
         orb := Orb(grp,sub,OnSubspacesByCanonicalBasis,
                    rec(storenumbers := true, hashlen := NextPrimeInt(8*d)));
         Enumerate(orb,4*d);
@@ -118,9 +75,7 @@ RECOG.IndexMaxSub := function( hm, grp, d )
         fi;
         lastsub := sub;
         lastorb := orb;
-        sub := MutableCopyMat(AsList(Basis(sp)));
-        # FIXME: This will vanish:
-        ConvertToMatrixRep(sub,hm.field);
+        sub := RECOG.MutableCopyMatOverField(AsList(Basis(sp)), hm.field);
     until false;
 end;
 
@@ -179,17 +134,17 @@ end;
 #! (stabiliser of a decomposition of the underlying vector space), but may
 #! succeed on other types of input as well. Given <A>G</A> <M> \le PGL(d,q)</M>,
 #! the output is either the permutation action of <A>G</A> on a short
-#! orbit of subspaces or <K>fail</K>. In the current setup, <Q>short orbit</Q>
+#! orbit of subspaces or <K>TemporaryFailure</K>. In the current setup, <Q>short orbit</Q>
 #! is defined to have length at most <M>4d</M>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "LowIndex",
+BindRecogMethod("FindHomMethodsProjective", "LowIndex",
 "find an (imprimitive) action on subspaces",
-function(ri,G)
+function(ri)
   local res;
-  RECOG.SetPseudoRandomStamp(G,"LowIndex");
-  res := RECOG.SmallHomomorphicImageProjectiveGroup(G);
+  RECOG.SetPseudoRandomStamp(Grp(ri),"LowIndex");
+  res := RECOG.SmallHomomorphicImageProjectiveGroup(Grp(ri));
   if res = fail then
-      return fail; # FIXME: fail = TemporaryFailure here really correct?
+      return TemporaryFailure; # FIXME: TemporaryFailure here really correct?
   else
       res := res[1];
       # Now distinguish between a block system and just an orbit:
@@ -217,19 +172,28 @@ function(ri,G)
 end);
 
 #! @BeginChunk DoBaseChangeForBlocks
-#! TODO
+#! This method is only called by a hint, for the kernel of the action of a
+#! projective group on a system of imprimitivity of its natural module.
+#! Alongside with the hint it gets a matrix <M>t</M> whose rows are bases of
+#! the blocks, one block after the other, and the common block size. The
+#! kernel maps every block to itself, so the base change
+#! <M>x \mapsto t x t^{-1}</M> makes all its elements block diagonal. The
+#! method reports this base change as an
+#! isomorphism and hands the image a hint to
+#! <Ref Subsect="Blocks" Style="Text"/>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "DoBaseChangeForBlocks",
-"Hint TODO",
-function(ri,G)
+BindRecogMethod("FindHomMethodsProjective", "DoBaseChangeForBlocks",
+"change basis so that the kernel of a block action is block diagonal",
+function(ri)
   # Do the base change:
-  local H,iso,newgens,ti;
+  local G,H,iso,newgens,ti;
 
+  G := Grp(ri);
   ti := ri!.t^-1;
   newgens := List(GeneratorsOfGroup(G),x->ri!.t*x*ti);
   H := GroupWithGenerators(newgens);
   iso := GroupHomByFuncWithData(G,H,RECOG.HomDoBaseChange,
-                                rec(t := ri!.t,ti := ti));
+                                rec(t := ri!.t,ti := ti, stamp := "DoBaseChangeForBlocks"));
 
   # Now report back:
   SetHomom(ri,iso);
@@ -243,15 +207,25 @@ function(ri,G)
 end);
 
 #! @BeginChunk Blocks
-#! TODO
+#! This method is only called by a hint, for a projective group of block
+#! diagonal matrices whose diagonal blocks all have the same size. The
+#! homomorphism is the identity mapping, but the image is recognised with
+#! <Ref Subsect="BlocksModScalars" Style="Text"/>, which regards two matrices
+#! as equal if each diagonal block of one is a scalar multiple of the
+#! corresponding block of the other. The kernel therefore consists of the
+#! matrices whose diagonal blocks are all scalar; it is abelian, so its
+#! generators come from
+#! random elements, and it gets a hint to
+#! <Ref Subsect="BlocksBackToMats" Style="Text"/>. For blocks of size 1 the
+#! image is trivial and the whole group is passed to the kernel.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "Blocks",
-"Hint TODO",
-function(ri,G)
+BindRecogMethod("FindHomMethodsProjective", "Blocks",
+"recognise a block diagonal group block by block modulo scalars",
+function(ri)
   # Here we use BlocksModScalars and then get a kernel of scalar blocks
   # altogether mod scalars.
   local blocks,d,hom,i;
-  hom := IdentityMapping(G);
+  hom := IdentityMapping(Grp(ri));
   SetHomom(ri,hom);
   blocks := [];
   d := ri!.dimension;
@@ -262,8 +236,22 @@ function(ri,G)
   InitialDataForImageRecogNode(ri).blocks := blocks;
   AddMethod(InitialDataForImageRecogNode(ri).hints, FindHomMethodsProjective.BlocksModScalars, 2000);
   # For the kernel:
+  # The scalar-block kernel is abelian, so random kernel sampling is enough
+  # and avoids under-generating it via the default normal-closure path.
+  findgensNmeth(ri).method := FindKernelRandom;
+  findgensNmeth(ri).args := [Length(blocks)+10];
+  if ri!.blocksize = 1 then
+      # BlocksModScalars is trivial in this case, so the whole group is the
+      # kernel that must be passed on to BlocksBackToMats.
+      findgensNmeth(ri).method := function(ri)
+        SetgensN(ri, ShallowCopy(ri!.gensHmem));
+        return true;
+      end;
+      findgensNmeth(ri).args := [];
+  fi;
   InitialDataForKernelRecogNode(ri).blocks := blocks;
   AddMethod(InitialDataForKernelRecogNode(ri).hints, FindHomMethodsProjective.BlocksBackToMats, 2000);
+  Setimmediateverification(ri, true);
   return Success;
 end);
 
@@ -276,14 +264,24 @@ RECOG.HomBackToMats := function(el)
 end;
 
 #! @BeginChunk BlocksBackToMats
-#! TODO
+#! This method is only called by a hint from
+#! <Ref Subsect="Blocks" Style="Text"/> for its kernel: a projective group of
+#! block diagonal matrices whose diagonal blocks are all scalar. Unlike the
+#! image of that node, this group is taken modulo scalar matrices, not modulo
+#! blockwise scalars. The method multiplies each matrix by the inverse of its
+#! last diagonal entry, so that the last block becomes the identity. Matrices that differ by a scalar factor have the same
+#! image, and only scalar matrices map to the identity, so this induces an
+#! isomorphism from the projective group onto the matrix group of the images.
+#! That group is recognised with <Ref Subsect="BlockScalar" Style="Text"/> on
+#! the remaining blocks.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "BlocksBackToMats",
-"Hint TODO",
-function(ri,G)
+BindRecogMethod("FindHomMethodsProjective", "BlocksBackToMats",
+"turn scalar diagonal blocks modulo scalars into a matrix group",
+function(ri)
   # This is only called as hint from Blocks, so we know that we in fact
   # have scalar blocks along the diagonal and nothing else.
-  local H,hom,newgens;
+  local G,H,hom,newgens;
+  G := Grp(ri);
   newgens := List(GeneratorsOfGroup(G),RECOG.HomBackToMats);
   H := Group(newgens);
   hom := GroupHomomorphismByFunction(G,H,RECOG.HomBackToMats);
@@ -299,100 +297,3 @@ function(ri,G)
 
   return Success;
 end);
-
-#FindHomMethodsProjective.BalTreeForBlocks := function(ri,G)
-#  local H,cut,dim,hom,newgens,nrblocks,subdim,gen;
-#  dim := ri!.dimension;
-#  nrblocks := dim / ri!.blocksize;   # this we know from above
-#  if nrblocks = 1 then     # this might happen during the descent into the tree
-#      return false;
-#  fi;
-#  cut := QuoInt(nrblocks,2);  # this is now at least 1
-#  subdim := cut * ri!.blocksize;
-#
-#  # Project onto image:
-#  newgens := List(GeneratorsOfGroup(G),
-#                  x->ExtractSubMatrix(x,[subdim+1..dim],[subdim+1..dim]));
-#  for gen in newgens do
-#      ConvertToMatrixRep(gen);
-#  od;
-#  H := GroupWithGenerators(newgens);
-#  hom := GroupHomByFuncWithData(G,H,RECOG.HomInducedOnFactor,
-#                                rec(subdim := subdim));
-#  SetHomom(ri,hom);
-#
-#  # Create some more kernel generators:
-#  findgensNmeth(ri).args[1] := 20 + nrblocks;
-#
-#  # Pass the block information on to the image:
-#  InitialDataForImageRecogNode(ri).blocksize := ri!.blocksize;
-#  AddMethod(InitialDataForImageRecogNode(ri).hints, FindHomMethodsProjective.BalTreeForBlocks, 2000);
-#
-#  # Inform authorities that the kernel can be recognised easily:
-#  InitialDataForKernelRecogNode(ri).subdim := subdim;
-#  InitialDataForKernelRecogNode(ri).blocksize := ri!.blocksize;
-#  AddMethod(InitialDataForKernelRecogNode(ri).hints, FindHomMethodsProjective.BalTreeForBlocksProjKernel, 2000);
-#
-#  # Verify the kernel immediately after its recognition:
-#  Setimmediateverification(ri,true);
-#
-#  return Success;
-#end;
-#
-#RECOG.HomInducedOnSubspace := function(data,el)
-#  local m;
-#  m := ExtractSubMatrix(el,[1..data.subdim],[1..data.subdim]);
-#  # FIXME: no longer necessary, as soon as the new interface is in place
-#  ConvertToMatrixRep(m);
-#  return m;
-#end;
-
-#FindHomMethodsMatrix.InducedOnSubspace := function(ri,G)
-#  local H,dim,gens,hom,newgens,gen,data;
-#  # Are we applicable?
-#  if not IsBound(ri!.subdim) then
-#      return NotEnoughInformation;
-#  fi;
-#
-#  # Project onto subspace:
-#  gens := GeneratorsOfGroup(G);
-#  data := rec(subdim := ri!.subdim);
-#  newgens := List(gens, x->RECOG.HomInducedOnSubspace(data,x));
-#  H := Group(newgens);
-#  hom := GroupHomByFuncWithData(G,H,RECOG.HomInducedOnSubspace,data);
-#
-#  # Now report back:
-#  SetHomom(ri,hom);
-#
-#  # We know that the kernel is a GF(p) vectorspace and thus may need
-#  # quite some generators. Therefore we generate them in a non-standard
-#  # way such that we can be reasonably sure that we got enough:
-#  findgensNmeth(ri).method := FindKernelLowerLeftPGroup;
-#  findgensNmeth(ri).args := [];
-#
-#  # Inform authorities that the kernel can be recognised easily:
-#  InitialDataForKernelRecogNode(ri).subdim := ri!.subdim;
-#  AddMethod(InitialDataForKernelRecogNode(ri).hints, FindHomMethodsMatrix.LowerLeftPGroup, 2000);
-#
-#  return Success;
-#end;
-
-#FindHomMethodsProjective.BalTreeForBlocksProjKernel := function(ri,G)
-#  # We just have to project onto the upper left corner, see
-#  local H,gen,hom,newgens;
-#
-#  newgens := List(GeneratorsOfGroup(G),x->x{[1..ri!.subdim]}{[1..ri!.subdim]});
-#  for gen in newgens do ConvertToMatrixRep(gen); od;
-#  H := Group(newgens);
-#  hom := GroupHomByFuncWithData(G,H,RECOG.HomInducedOnSubspace,
-#                                rec(subdim := ri!.subdim));
-#  SetHomom(ri,hom);
-#
-#  findgensNmeth(ri).method := FindKernelDoNothing;
-#
-#  # But pass on the information on blocks:
-#  InitialDataForImageRecogNode(ri).blocksize := ri!.blocksize;
-#  AddMethod(InitialDataForImageRecogNode(ri).hints, FindHomMethodsProjective.BalTreeForBlocks, 2000);
-#
-#  return Success;
-#end;

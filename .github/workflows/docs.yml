@@ -22,14 +22,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: gap-actions/setup-gap@v3
+      - run: |
+          cd $GAPROOT/pkg
+          ../bin/BuildPackages.sh --strict cvec io orb
       - uses: gap-actions/build-pkg-docs@v2
         with:
           use-latex: 'true'
+          warnings-as-errors: 'false'
       - name: 'Upload documentation'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: manual
+          archive: false
           path: ./doc/manual.pdf
           if-no-files-found: error

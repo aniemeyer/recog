@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress, Max Horn.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -30,12 +28,12 @@ end;
 #! take this case into account in the other methods.
 #! @EndChunk
 #! @BeginCode FindHomMethodsGeneric.TrivialGroup
-BindRecogMethod(FindHomMethodsGeneric, "TrivialGroup",
+BindRecogMethod("FindHomMethodsGeneric", "TrivialGroup",
 "go through generators and compare to the identity",
-function(ri, G)
+function(ri)
   local gens;
   # get the generators of the group
-  gens := GeneratorsOfGroup(G);
+  gens := GeneratorsOfGroup(Grp(ri));
 
   # check whether all generators are trivial
   # ri!.isone is explained below

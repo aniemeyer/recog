@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -29,7 +27,7 @@ RECOG.LieTypeNmrTrials := 10;
 
 RECOG.OMppdset := function(p, o)
     local   primes;
-    primes := Set(Factors(o));
+    primes := ShallowCopy(PrimeDivisors(o));
     RemoveSet(primes,p);
     return Set(primes, l->OrderMod(p,l));
 end;
@@ -38,10 +36,10 @@ RECOG.VerifyOrders := function (type, n, q, orders)
     local   p,  allowed,  maxprime,  r,  rq,  ii, LargestPrimeOccurs;
     LargestPrimeOccurs := function(r, orders)
         local   maxp;
-        maxp := Maximum(Factors(r));
+        maxp := Maximum(FactorsInt(r));
         return ForAny(orders, i->i mod maxp = 0);
     end;
-    p := Factors(q)[1];
+    p := FactorsInt(q)[1];
     allowed := orders;
     maxprime := true;
     if type = "L" then
@@ -282,9 +280,9 @@ end;   # DistinguishSpO
 
 RECOG.ComputeArtin := function (o, p)
     local   IsFermat,  IsMersenne,  primes,  orders;
-    IsFermat := n-> IsPrime(n) and Set(Factors(n-1)) = [2];
-    IsMersenne := n->IsPrime(n) and Set(Factors(n+1)) = [2];
-    primes := Set(Factors(o));
+    IsFermat := n-> IsPrime(n) and PrimeDivisors(n-1) = [2];
+    IsMersenne := n->IsPrime(n) and PrimeDivisors(n+1) = [2];
+    primes := ShallowCopy(PrimeDivisors(o));
     RemoveSet(primes,p);
     RemoveSet(primes,2);
     orders := Set(primes, x-> OrderMod(p, x));
@@ -376,7 +374,7 @@ end;
 # PSL (2, p^k) vs PSp (4, p^(k / 2))
 RECOG.PSLvsPSP := function (G, ppd, q, SampleSize, NmrTrials, orders)
     local   p,  g,  o,  v1,  values,  temp,  prob;
-   p := Factors (q)[1];
+   p := FactorsInt(q)[1];
    if q = 2 then
       repeat
          SampleSize := SampleSize - 1;
@@ -816,13 +814,17 @@ RECOG.LieType := function (G, p, orders, Nmr)
 end;
 
 #! @BeginChunk LieTypeNonConstr
-#! Recognise quasi-simple group of Lie type when characteristic is given.
+#! Recognise a quasi-simple group of Lie type when the characteristic is given.
 #! Based on <Cite Key="BKPS02"/> and <Cite Key="AB01"/>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "LieTypeNonConstr",
+BindRecogMethod("FindHomMethodsProjective", "LieTypeNonConstr",
 "do non-constructive recognition of Lie type groups",
-function(ri,G)
-    local count,dim,f,i,ords,p,q,r,res;
+function(ri)
+    local G,count,dim,f,i,ords,p,q,r,res;
+    G := Grp(ri);
+    if not IsBound(ri!.simplesocle) then
+        return TemporaryFailure;
+    fi;
     RECOG.SetPseudoRandomStamp(G,"LieTypeNonConstr");
     dim := ri!.dimension;
     f := ri!.field;
@@ -840,11 +842,11 @@ function(ri,G)
             ri!.comment := r;
             res := LookupHintForSimple(ri,G,r);
             # FIXME: LookupHintForSimple is for sporadics... So why do we use it here?
-            if res = true then
+            if res = Success then
                 return Success;
             fi;
             Info(InfoRecog,2,"LieTypeNonConstr: giving up.");
-            return fail;
+            return TemporaryFailure;
         fi;
         count := count + 1;
         if count > 3 then

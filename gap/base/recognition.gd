@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -48,9 +46,7 @@ DeclareOperation( "RecogNode", [ IsGroup, IsBool, IsRecord ]);
 DeclareInfoClass( "InfoRecog" );
 SetInfoLevel(InfoRecog,1);
 
-if IsBound(InfoSLP) then
-    SetInfoLevel(InfoSLP,0);
-fi;
+SetInfoLevel(InfoSLP,0);
 
 # A place for package-local functions:
 BindGlobal( "RECOG", rec() );
@@ -88,7 +84,7 @@ DeclareFilter( "IsLeaf" );
 ## mean, that the result of the recognition procedure was verified and proven
 ## to be mathematically correct!
 ## <P/>
-## In particular, any computations using the datastructure set up by the
+## In particular, any computations using the data structure set up by the
 ## recognition procedure, like <Ref Oper="Size"/> and membership testing via
 ## <Ref Oper="\in"/>, will error if <Ref Filt="IsReady"/> is not set.
 ## </Description>
@@ -135,12 +131,12 @@ DeclareAttribute( "Homom", IsRecogNode, "mutable" );
 ##     to set the value of <Ref Attr="NiceGens"/>. By default, the original
 ##     generators of the group at this node are taken. For a homomorphism
 ##     (or isomorphism), the <Ref Attr="NiceGens"/> will be the concatenation
-##     of preimages of the <Ref Attr="NiceGens"/> of the image group
+##     of preimages of the <Ref Attr="NiceGens"/> of the image
 ##     (see <Ref Attr="pregensfac"/>) and
 ##     the <Ref Attr="NiceGens"/> of the kernel. A find homomorphism method
 ##     does not have to set <Ref Attr="NiceGens"/> if it finds a homomorphism.
 ##     Note however, that such a find homomorphism method has to ensure somehow,
-##     that preimages of the <Ref Attr="NiceGens"/> of the image group
+##     that preimages of the <Ref Attr="NiceGens"/> of the image
 ##     can be acquired. See <Ref Attr="calcnicegens"/>, <Ref Func="CalcNiceGens"/>
 ##     and <Ref Attr="slptonice"/>
 ##     for instructions.
@@ -164,8 +160,7 @@ DeclareAttribute( "NiceGens", IsRecogNode, "mutable" );
 ## </ManSection>
 ## <#/GAPDoc>
 DeclareAttribute( "ImageRecogNode", IsRecogNode, "mutable" );
-DeclareSynonymAttr( "RIFac", ImageRecogNode );
-#DeclareObsoleteSynonymAttr( "RIFac", "ImageRecogNode" ); # FIXME: switch this back one
+DeclareObsoleteSynonymAttr( "RIFac", "ImageRecogNode" );
 
 ## <#GAPDoc Label="KernelRecogNode">
 ## <ManSection>
@@ -184,8 +179,7 @@ DeclareSynonymAttr( "RIFac", ImageRecogNode );
 ## </ManSection>
 ## <#/GAPDoc>
 DeclareAttribute( "KernelRecogNode", IsRecogNode, "mutable" );
-DeclareSynonymAttr( "RIKer", KernelRecogNode );
-# DeclareObsoleteSynonymAttr( "RIKer", "KernelRecogNode" ); # FIXME: switch this back one
+DeclareObsoleteSynonymAttr( "RIKer", "KernelRecogNode" );
 
 ## <#GAPDoc Label="ParentRecogNode">
 ## <ManSection>
@@ -204,26 +198,157 @@ DeclareObsoleteSynonymAttr( "RIParent", "ParentRecogNode", 1 );
 ## <ManSection>
 ## <Attr Name="StdPresentation" Arg="ri"/>
 ## <Description>
-##     After the verification phase, the presentation is stored here. Details
-##     have still to be decided upon.
+##     The value of this attribute is an <A>FpGroup</A> <A>P</A> such that the following
+##     holds: The map which maps the generators of <A>P</A> to the nice generators
+##     of <A>ri</A> (in the order prescribed by <A>GeneratorsOfGroup(P)</A>
+##     and <A>NiceGens(ri)</A>, respectively) induces an isomorphism from <A>P</A>
+##     to the group associated to <A>ri</A> (which, in case of a projective node,
+##     is the central quotient of <A>Grp(ri)</A>).
+##     In particular, <A>GeneratorsOfGroup(P)</A> and <A>NiceGens(ri)</A>
+##     have the same size.
+##     This is still work in progress, and details of the implementation may change.
 ## </Description>
 ## </ManSection>
 ## <#/GAPDoc>
-DeclareAttribute( "StdPresentation", IsRecogNode, "mutable" );    # TODO: implement
+DeclareAttribute( "StdPresentation", IsRecogNode, "mutable" );
+
+## <#GAPDoc Label="CalcStdPresentation">
+## <ManSection>
+## <Attr Name="CalcStdPresentation" Arg="ri"/>
+## <Description>
+##     The value of this attribute is a function which takes the recognition node
+##     <A>ri</A> as the first and only argument. Calling this function ensures that
+##     <A>StdPresentation</A> of <A>ri</A> is set. Hence it is usually called as follows:
+##     <Listing>
+##         CalcStdPresentation(ri)(ri);
+##     </Listing>
+## </Description>
+## </ManSection>
+## <#/GAPDoc>
+DeclareAttribute( "CalcStdPresentation", IsRecogNode, "mutable" );
+
+## <#GAPDoc Label="IsCorrect">
+## <ManSection>
+## <Prop Name="IsCorrect" Arg="ri"/>
+## <Description>
+## The recognition procedure may with a small probability produce recognition trees
+## that are not correct.
+## For this reason, it is possible to verify that a recognition tree
+## is mathematically correct by calling <C>IsCorrect</C>.
+## However, this is in general expensive.
+## <P/>
+## A value <K>true</K> of <C>IsCorrect(<A>ri</A>)</C> signifies that the subtree rooted at <A>ri</A>
+## has been verified to be correct.
+## A value of <K>false</K> signifies that there was an attempt of verification,
+## but that this verification resulted in a proof that the subtree rooted at <A>ri</A>
+## is incorrect.
+## <P/>
+## Here correctness of a subtree means the following: If <C>ri2</C> is a node in
+## this subtree, <M>H</M> is the group
+## associated to <A>ri2</A> and <A>riKer</A> is the left child of <A>ri2</A>,
+## then the group associated to <A>riKer</A> (or rather, its embedding into <M>H</M>)
+## equals the kernel of the homomorphism from <M>H</M> to the group associated
+## to the right child of <A>ri2</A>.
+## Without verification, the group of <A>riKer</A> may be smaller than the kernel.
+## </Description>
+## </ManSection>
+## <#/GAPDoc>
+DeclareProperty( "IsCorrect", IsRecogNode );
 
 DeclareProperty( "IsRecogInfoForSimpleGroup", IsRecogNode );
 DeclareProperty( "IsRecogInfoForAlmostSimpleGroup", IsRecogNode );
 InstallTrueMethod( IsRecogInfoForAlmostSimpleGroup, IsRecogInfoForSimpleGroup );
+
+## <#GAPDoc Label="LeafData">
+## <ManSection>
+## <Attr Name="LeafData" Arg="ri"/>
+## <Description>
+##     For a leaf node <A>ri</A>, the value of this attribute is a record
+##     describing the isomorphism type of the group the node represents,
+##     that is of <C>Grp(<A>ri</A>)</C>, modulo scalars for a projective
+##     node. A method that makes <A>ri</A> a leaf should set it. A leaf
+##     without it gets a record of type <C>"unknown"</C>.
+##     The record has the following components.
+##     <List>
+##     <Mark><C>type</C></Mark>
+##     <Item>
+##         one of the strings <C>"soluble"</C>, <C>"simple"</C> (nonabelian
+##         simple), <C>"quasisimple"</C> (perfect with simple central
+##         quotient), <C>"almostsimple"</C> (properly between a nonabelian
+##         simple group and its automorphism group) and <C>"unknown"</C>.
+##     </Item>
+##     <Mark><C>factors</C></Mark>
+##     <Item>
+##         the composition factors of the group in ascending order, so
+##         <C>factors[1]</C> is a subnormal subgroup, as records described
+##         below. For type <C>"unknown"</C>, and for soluble leaves with a
+##         pcgs, this component is unbound until
+##         <Ref Func="CompositionFactorsOfRecogNode"/> has computed it.
+##     </Item>
+##     <Mark><C>proven</C></Mark>
+##     <Item>
+##         <K>false</K> if <C>type</C> and <C>factors</C> come from a Monte
+##         Carlo algorithm that names the group, otherwise <K>true</K>. In
+##         the latter case they are correct if the leaf is, that is, if
+##         <C>Size(<A>ri</A>)</C> and <Ref Func="SLPforElement"/> are.
+##     </Item>
+##     <Mark><C>nicegens</C></Mark>
+##     <Item>
+##         a string saying what kind of generators
+##         <C>NiceGens(<A>ri</A>)</C> are, if known:
+##         <C>"pcgs"</C> (see the next item),
+##         <C>"strong"</C> (a strong generating set of a stabiliser chain),
+##         <C>"SnAn"</C> (the generators of the presentations of
+##         <M>S_n</M> and <M>A_n</M> used by <Ref Attr="StdPresentation"/>),
+##         <C>"SL"</C> (the standard generators of <M>SL(d,q)</M> of
+##         <Ref Subsect="ClassicalNatural" Style="Text"/>, in some basis
+##         and up to scalars) or
+##         <C>"SLCR"</C> (the generators found by the black-box
+##         constructive recognition of <M>SL(d,q)</M>).
+##     </Item>
+##     <Mark><C>pcgs</C>, <C>relativeOrders</C></Mark>
+##     <Item>
+##         only for some soluble leaves: the nice generators at the
+##         positions <C>pcgs</C> form a polycyclic generating sequence with
+##         the given relative orders, which need not be primes. The other
+##         nice generators are trivial.
+##     </Item>
+##     </List>
+##     A composition factor is a record with the components <C>series</C>,
+##     <C>parameter</C>, <C>order</C> and <C>name</C>. The first two follow
+##     the &GAP; function <C>ClassicalIsomorphismTypeFiniteSimpleGroup</C>:
+##     <C>"Z"</C> with <C>[p]</C> for a cyclic group of prime order;
+##     <C>"A"</C> with <C>[n]</C>;
+##     <C>"L"</C>, <C>"U"</C>, <C>"S"</C>, <C>"O"</C>, <C>"O+"</C>,
+##     <C>"O-"</C> with <C>[d,q]</C> for the simple classical groups of
+##     dimension <M>d</M>, where <M>U_d(q)</M> is defined over the field
+##     with <M>q^2</M> elements;
+##     <C>"G"</C>, <C>"F"</C>, <C>"E"</C>, <C>"2E"</C>, <C>"3D"</C> with
+##     <C>[n,q]</C>;
+##     <C>"Sz"</C>, <C>"2F"</C>, <C>"2G"</C> with <C>[q]</C>, where
+##     <C>"2F"</C> with <C>[2]</C> is the Tits group;
+##     <C>"Spor"</C> with <C>[name]</C>, the name as in the ATLAS of
+##     Finite Groups.
+##     A group with several such descriptions gets one of them: an
+##     alternating one if there is one, else a linear, symplectic,
+##     unitary or orthogonal one, in this order, and of the smallest
+##     dimension. For example <M>L_2(9)</M> is <M>A_6</M>, <M>L_3(2)</M> is
+##     <M>L_2(7)</M> and <M>U_4(2)</M> is <M>S_4(3)</M>.
+##     The component <C>name</C> is a string for display.
+## </Description>
+## </ManSection>
+## <#/GAPDoc>
+DeclareAttribute( "LeafData", IsRecogNode, "mutable" );
 
 ## <#GAPDoc Label="pregensfac">
 ## <ManSection>
 ## <Attr Name="pregensfac" Arg="ri"/>
 ## <Description>
 ##     The value of this attribute is only set for homomorphism nodes. In that
-##     case it contains preimages of the nice generators in the image group.
-##     This attribute is set automatically by the generic recursive recognition
+##     case it contains preimages of the nice generators in the image. This
+##     attribute is set automatically by the generic recursive recognition
 ##     function using the mechanism described with the attribute
-##     <Ref Attr="calcnicegens"/> below. A find homomorphism does not have
+##     <Ref Attr="calcnicegens"/> below. A find homomorphism method does not have
 ##     to touch this attribute.
 ## </Description>
 ## </ManSection>
@@ -236,17 +361,15 @@ DeclareAttribute( "validatehomominput", IsRecogNode);
 ## <Attr Name="calcnicegens" Arg="ri"/>
 ## <Description>
 ##     To make the recursion work, we have to acquire preimages of the
-##     nice generators in image groups under the homomorphism found.
-##     But we want to keep the information, how the nice generators
-##     were found, locally at the node where they were found. This
-##     attribute solves this problem of acquiring preimages in the following
-##     way: Its value must be a function, taking the recognition
-##     node <A>ri</A> as first argument, and a list <A>origgens</A> of
-##     preimages of the
-##     original generators of the current node, and has to
-##     return corresponding preimages of the nice generators. Usually this
-##     task can be done by storing a straight line program writing the
-##     nice generators in terms of the original generators and executing
+##     nice generators in images under the homomorphism found. But we want to
+##     keep the information, how the nice generators were found, locally at the
+##     node where they were found. This attribute solves this problem of
+##     acquiring preimages in the following way: Its value must be a function,
+##     taking the recognition node <A>ri</A> as first argument, and a list
+##     <A>origgens</A> of preimages of the original generators of the current
+##     node, and has to return corresponding preimages of the nice generators.
+##     Usually this task can be done by storing a straight line program writing
+##     the nice generators in terms of the original generators and executing
 ##     this with inputs <A>origgens</A>. Therefore the default value of
 ##     this attribute is the function <Ref Func="CalcNiceGensGeneric"/>
 ##     described below.
@@ -530,7 +653,7 @@ DeclareSynonym("RecognizeProjectiveGroup", RecogniseProjectiveGroup);
 ## <Returns><K>fail</K> for failure or a recognition node.</Returns>
 ## <Description>
 ##     <A>H</A> must be a &GAP; group object. This function automatically
-##     dispatches to one of the two previous functions
+##     dispatches to one of the two functions
 ##     <Ref Func="RecognisePermGroup"/>, or <Ref Func="RecogniseMatrixGroup"/>,
 ##     according to the type of the group <A>H</A>.
 ##     Note that since currently there is no implementation of projective
@@ -554,7 +677,7 @@ DeclareSynonym("RecognizeGroup", RecogniseGroup);
 ##     <Ref Sect="findhomo"/>. <A>depthString</A> is a string whose length
 ##     measures the depth in the recognition tree. It will be increased by one
 ##     character for each step we go into the tree, namely by <C>F</C> for
-##     a image node, and <C>K</C> for a kernel. The top level begins with an
+##     an image node, and <C>K</C> for a kernel. The top level begins with an
 ##     empty string. <A>knowledge</A> is an optional record the
 ##     components of which are copied into the new recognition node
 ##     which is created for the group <A>H</A>. Especially the component
@@ -635,6 +758,10 @@ DeclareGlobalFunction( "CalcNiceGensGeneric" );
 DeclareGlobalFunction( "CalcNiceGensHomNode" );
 DeclareGlobalFunction( "SLPforElementGeneric" );
 
+## TODO: Documentation!
+DeclareGlobalFunction( "CalcStdPresentationGenericLeaf" );
+DeclareGlobalFunction( "CalcStdPresentationGenericNonLeaf" );
+
 ## <#GAPDoc Label="SLPforElement">
 ## <ManSection>
 ## <Func Name="SLPforElement" Arg="ri, x"/>
@@ -650,32 +777,63 @@ DeclareGlobalFunction( "SLPforElementGeneric" );
 DeclareGlobalFunction( "SLPforElement" );
 DeclareOperation( "RandomElm", [ IsRecogNode, IsString, IsBool ] );
 DeclareOperation( "RandomElmOrd", [ IsRecogNode, IsString, IsBool ] );
-DeclareOperation( "RandomElmPpd", [ IsRecogNode, IsString, IsBool ] );
+#DeclareOperation( "RandomElmPpd", [ IsRecogNode, IsString, IsBool ] );
 DeclareOperation( "RandomOrdersSeen", [ IsRecogNode ] );
 DeclareOperation( "StopStoringRandEls", [ IsRecogNode ] );
 DeclareOperation( "GetElmOrd", [ IsRecogNode, IsRecord ] );
-DeclareOperation( "GetElmPpd", [ IsRecogNode, IsRecord ] );
-
-
-# Finally the generic verification procedure:
-
-DeclareGlobalFunction( "VerifyPermGroup" );
-DeclareGlobalFunction( "VerifyMatrixGroup" );
-DeclareGlobalFunction( "VerifyProjectiveGroup" );
-DeclareGlobalFunction( "VerifyGroup" );
+#DeclareOperation( "GetElmPpd", [ IsRecogNode, IsRecord ] );
 
 # Some more user functions:
+
+## <#GAPDoc Label="CompositionFactorsOfRecogNode">
+## <ManSection>
+## <Func Name="CompositionFactorsOfRecogNode" Arg="ri"/>
+## <Returns>a list of records</Returns>
+## <Description>
+##     The composition factors of the group recognised by the recognition
+##     node <A>ri</A>, as records of the form described for
+##     <Ref Attr="LeafData"/>. They are in the order of a composition series
+##     that passes through the kernel of every node of the tree, ascending:
+##     the factors of the kernel of a node come before those of its image.
+##     <P/>
+##     The factors are read off <Ref Attr="LeafData"/> of the leaves.
+##     For a leaf of type <C>"unknown"</C> they are computed, on the first
+##     call, with <Ref Attr="CompositionSeries" BookName="ref"/>, in a
+##     permutation representation taken from its stabiliser chain if it has
+##     one, else in the group of the leaf, which a projective leaf does not
+##     allow. If this shows the leaf to be soluble or simple, its type is
+##     changed accordingly.
+## <Log><![CDATA[
+## gap> ri := RecogniseGroup(GL(4,3));;
+## gap> List(CompositionFactorsOfRecogNode(ri), f -> f.name);
+## [ "C2", "L4(3)", "C2" ]
+## gap> CompositionFactorsOfRecogNode(ri)[2];
+## rec( name := "L4(3)", order := 6065280, parameter := [ 4, 3 ],
+##   series := "L" )
+## ]]></Log>
+## </Description>
+## </ManSection>
+## <#/GAPDoc>
+DeclareGlobalFunction( "CompositionFactorsOfRecogNode" );
 
 ## <#GAPDoc Label="DisplayCompositionFactors">
 ## <ManSection>
 ## <Func Name="DisplayCompositionFactors" Arg="ri"/>
 ## <Returns>nothing</Returns>
 ## <Description>
-##     This function displays a composition series by using the recursive
-##     recognition tree. It only works, if the usual operation
-##     <Ref Oper="CompositionSeries" BookName="ref"/> works for all
-##     leaves. THIS DOES CURRENTLY NOT WORK FOR PROJECTIVE GROUPS AND
-##     THUS FOR MATRIX GROUPS!
+##     This function displays the composition factors returned by
+##     <Ref Func="CompositionFactorsOfRecogNode"/>, starting at the top,
+##     together with the orders of the terms of the composition series.
+## <Log><![CDATA[
+## gap> DisplayCompositionFactors(RecogniseGroup(GL(4,3)));
+## Group of size 24261120
+##  | C2
+## Group of size 12130560
+##  | L4(3)
+## Group of size 2
+##  | C2
+## 1
+## ]]></Log>
 ## </Description>
 ## </ManSection>
 ## <#/GAPDoc>

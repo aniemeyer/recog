@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -20,19 +18,10 @@
 # Add a method to a database with "AddMethod" and call a method from a
 # database with "CallMethods".
 #
-InstallGlobalFunction("AddMethod", function(methodDb, method, rank, extra...)
-    local pos, name;
+InstallGlobalFunction("AddMethod", function(methodDb, method, rank)
+    local pos;
     if not IsRecogMethod(method) then
-        if Length(extra) = 2 then
-            # HACK: workaround for matgrp package <= 0.70 which accesses the old
-            # API; a fix to use the new API is already in the matgrp repository
-            # but has not yet been released.
-            method := RecogMethod(extra[1], extra[2], method);
-        else
-            ErrorNoReturn("<method> must be a RecogMethod");
-        fi;
-    elif Length(extra) > 0 then
-        Error("Error, Function: number of arguments must be 3 (not ", 3 + Length(extra), ")");
+        ErrorNoReturn("<method> must be a RecogMethod");
     fi;
     pos := PositionSortedBy(methodDb, -rank, m -> -m.rank);
     Add(methodDb, rec(method := method, rank := rank), pos);
@@ -50,7 +39,7 @@ end);
 #   result        : either fail or true
 #
 
-InstallGlobalFunction( "CallMethods", function(db, tolerancelimit, methargs...)
+InstallGlobalFunction( "CallMethods", function(db, tolerancelimit, ri)
     # First argument is a method database, i.e. list of records
     #   describing recognition methods.
     # Second argument is a number, the tolerance limit.
@@ -67,7 +56,7 @@ InstallGlobalFunction( "CallMethods", function(db, tolerancelimit, methargs...)
         while i <= Length(db) do
             # skip methods which are known to be inapplicableMethods
             if IsBound(ms.inapplicableMethods.(Stamp(db[i].method))) then
-                Info(InfoMethSel, 4, "Skipping inapplicable rank ", db[i].rank,
+                Info(InfoRecog_MethSel, 4, "Skipping inapplicable rank ", db[i].rank,
                      " method \"", Stamp(db[i].method), "\".");
                 i := i + 1;
                 continue;
@@ -77,20 +66,20 @@ InstallGlobalFunction( "CallMethods", function(db, tolerancelimit, methargs...)
             # (tolerance + 1) times.
             if IsBound(ms.failedMethods.(Stamp(db[i].method))) and
                 ms.failedMethods.(Stamp(db[i].method)) > tolerance then
-                Info(InfoMethSel, 4, "Skipping temporarily rank ", db[i].rank,
+                Info(InfoRecog_MethSel, 4, "Skipping temporarily rank ", db[i].rank,
                      " method \"", Stamp(db[i].method), "\".");
                 i := i + 1;
                 continue;
             fi;
 
             # apply the method
-            Info(InfoMethSel, 3, "Calling rank ", db[i].rank,
+            Info(InfoRecog_MethSel, 3, "Calling rank ", db[i].rank,
                      " method \"", Stamp(db[i].method), "\"...");
-            result := CallRecogMethod(db[i].method, methargs);
+            result := CallRecogMethod(db[i].method, ri);
 
             # evaluate the result
             if result = NeverApplicable then
-                Info(InfoMethSel, 3, "Finished rank ", db[i].rank,
+                Info(InfoRecog_MethSel, 3, "Finished rank ", db[i].rank,
                      " method \"", Stamp(db[i].method), "\": NeverApplicable.");
                 ms.inapplicableMethods.(Stamp(db[i].method)) := 1;
                 # method turned out to be inapplicable, but it may have computed
@@ -100,7 +89,7 @@ InstallGlobalFunction( "CallMethods", function(db, tolerancelimit, methargs...)
                 i := 1;
 
             elif result = TemporaryFailure then
-                Info(InfoMethSel, 2, "Finished rank ", db[i].rank,
+                Info(InfoRecog_MethSel, 2, "Finished rank ", db[i].rank,
                      " method \"", Stamp(db[i].method), "\": TemporaryFailure.");
                 if IsBound(ms.failedMethods.(Stamp(db[i].method))) then
                     ms.failedMethods.(Stamp(db[i].method)) :=
@@ -113,12 +102,12 @@ InstallGlobalFunction( "CallMethods", function(db, tolerancelimit, methargs...)
                 i := 1;
 
             elif result = NotEnoughInformation then
-                Info(InfoMethSel, 3, "Finished rank ", db[i].rank,
+                Info(InfoRecog_MethSel, 3, "Finished rank ", db[i].rank,
                      " method \"", Stamp(db[i].method), "\": not currently applicable.");
                 i := i + 1;   # just try the next one
 
             elif result = Success then    # we have a result
-                Info(InfoMethSel, 2, "Finished rank ", db[i].rank,
+                Info(InfoRecog_MethSel, 2, "Finished rank ", db[i].rank,
                      " method \"", Stamp(db[i].method), "\": success.");
                 ms.successMethod := Stamp(db[i].method);
                 ms.result := result;
@@ -130,11 +119,11 @@ InstallGlobalFunction( "CallMethods", function(db, tolerancelimit, methargs...)
             fi;
         od;
         # Nothing worked, increase tolerance:
-        Info(InfoMethSel, 1, "Increasing tolerance to ",tolerance);
+        Info(InfoRecog_MethSel, 1, "Increasing tolerance to ",tolerance);
         tolerance := tolerance + 1;
     until tolerance > tolerancelimit;
 
-    Info(InfoMethSel, 1, "Giving up!");
+    Info(InfoRecog_MethSel, 1, "Giving up!");
     ms.result := TemporaryFailure;
     ms.tolerance := tolerance;
     return ms;

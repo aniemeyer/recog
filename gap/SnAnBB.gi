@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Maska Law, Alice C. Niemeyer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -309,6 +307,7 @@ RECOG.FindImageSn := function(ri, n, z, g, h, xis, xisl)
     return PermList(zim);
 end;
 
+# See [BLN+03], Lemma 5.3 and the paragraphs preceding it
 RECOG.ConstructXiAn := function( n, g, h )
     local a, c, xis, xisl, k, m, b, i, j, cyc5, cyc, cyc10,
           a1, b1, a2, b2, aux, a3, b3, anew;
@@ -851,7 +850,7 @@ end;
 # ##
 # ##  The main function.
 #
-# # FIXME: dead code? (it's callers are all dead)
+# # FIXME: dead code? (its callers are all dead)
 # RecogniseSnAn :=  function( n, grp, eps )
 #
 #     local N, gens, le, g, h, slp, gl, b, eval, xis;

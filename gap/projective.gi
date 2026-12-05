@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -23,6 +21,33 @@ SLPforElementFuncsProjective.TrivialGroup_BlocksModScalars := function(ri,g)
     return StraightLineProgramNC( [ [1,0] ], 1 );
 end;
 
+# Identity, equality and order at BlocksModScalars nodes: each diagonal block
+# in <blocks> may differ by its own scalar; entries outside them are ignored.
+RECOG.IsOneBlocksModScalars := function(blocks, x)
+  if IsObjWithMemory(x) then
+      x := x!.el;
+  fi;
+  return ForAll(blocks, b -> IsOneProjective(ExtractSubMatrix(x, b, b)));
+end;
+
+RECOG.IsEqualBlocksModScalars := function(blocks, x, y)
+  if IsObjWithMemory(x) then
+      x := x!.el;
+  fi;
+  if IsObjWithMemory(y) then
+      y := y!.el;
+  fi;
+  return ForAll(blocks, b -> IsEqualProjective(ExtractSubMatrix(x, b, b),
+                                               ExtractSubMatrix(y, b, b)));
+end;
+
+RECOG.OrderBlocksModScalars := function(blocks, x)
+  if IsObjWithMemory(x) then
+      x := x!.el;
+  fi;
+  return Lcm(List(blocks, b -> RECOG.ProjectiveOrder(ExtractSubMatrix(x, b, b))));
+end;
+
 #! @BeginChunk BlocksModScalars
 #! This method is only called when hinted from above. In this method it is
 #! understood that G should <E>neither</E>
@@ -34,13 +59,15 @@ end;
 #! the homomorphism mapping to a node which is recognised using this
 #! method will have only scalar matrices in all diagonal blocks.
 #!
-#! This method does the balanced tree approach mapping to subsets of the
-#! diagonal blocks and finally using projective recognition to recognise
-#! single diagonal block groups.
+#! The homomorphism maps each matrix to its diagonal blocks in the second
+#! half of the list of blocks; the kernel consists of the elements whose
+#! blocks there are scalar, and is recognised on the first half. Both get a
+#! hint to this method again, until a single block is left, which is
+#! recognised as a projective group.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "BlocksModScalars",
-"TODO",
-function(ri, G)
+BindRecogMethod("FindHomMethodsProjective", "BlocksModScalars",
+"map block diagonal matrices modulo blockwise scalars to the second half of the blocks",
+function(ri)
   # We assume that ri!.blocks is a list of ranges where the diagonal
   # blocks are. Note that their length does not have to sum up to
   # the dimension, because some blocks at the end might already be trivial.
@@ -48,7 +75,12 @@ function(ri, G)
   # be recognised as a matrix group *nor* as a projective group. Rather,
   # all "block-scalars" shall be ignored. This method is only used when
   # used as a hint by FindHomMethodsMatrix.BlockDiagonal!
-  local H,data,hom,middle,newgens,nrblocks,topblock;
+  local G,H,blocks,data,hom,middle,newgens,nrblocks;
+  G := Grp(ri);
+  blocks := ri!.blocks;
+  Setisone(ri, x -> RECOG.IsOneBlocksModScalars(blocks, x));
+  Setisequal(ri, {x, y} -> RECOG.IsEqualBlocksModScalars(blocks, x, y));
+  SetOrderFunc(ri, x -> RECOG.OrderBlocksModScalars(blocks, x));
   nrblocks := Length(ri!.blocks);  # this is always >= 1
   if ForAll(ri!.blocks,b->Length(b)=1) then
       # All blocks are projectively trivial, so nothing to do here:
@@ -61,31 +93,25 @@ function(ri, G)
       return Success;
   fi;
 
-  if nrblocks = 1 then   # in this case the block is everything!
-      # no hints for the image, will run into diagonal and notice scalar
-      data := rec(poss := ri!.blocks[1]);
-      newgens := List(GeneratorsOfGroup(G),x->RECOG.HomToDiagonalBlock(data,x));
-      H := GroupWithGenerators(newgens);
-      hom := GroupHomByFuncWithData(G,H,RECOG.HomToDiagonalBlock,data);
-      SetHomom(ri,hom);
-      # The following is already be set, but make it explicit here:
-      Setmethodsforimage(ri,FindHomDbProjective);
-      # no kernel:
-      findgensNmeth(ri).method := FindKernelDoNothing;
-      return Success;
-  fi;
-  # Otherwise more than one block, cut in half:
+  # Cut blocks in half
   middle := QuoInt(nrblocks,2)+1;   # the first one taken
-  topblock := ri!.blocks[nrblocks];
-  data := rec(poss := [ri!.blocks[middle][1]..topblock[Length(topblock)]]);
+  data := rec(poss := [ri!.blocks[middle][1]..Last(ri!.blocks[nrblocks])]);
   newgens := List(GeneratorsOfGroup(G),x->RECOG.HomToDiagonalBlock(data,x));
   H := GroupWithGenerators(newgens);
   hom := GroupHomByFuncWithData(G,H,RECOG.HomToDiagonalBlock,data);
   SetHomom(ri,hom);
 
-  # the image are the last few blocks:
-  # The following is already be set, but make it explicit here:
+  # The following should already be set, but make it explicit here:
   Setmethodsforimage(ri,FindHomDbProjective);
+
+  if nrblocks = 1 then   # in this case the block is everything!
+      # no hints for the image, will run into diagonal and notice scalar
+      # no kernel:
+      findgensNmeth(ri).method := FindKernelDoNothing;
+      return Success;
+  fi;
+
+  # the image are the last few blocks:
   if middle < nrblocks then   # more than one block in image:
       InitialDataForImageRecogNode(ri).blocks := List(ri!.blocks{[middle..nrblocks]},
                                    x->x - (ri!.blocks[middle][1]-1));
@@ -97,7 +123,6 @@ function(ri, G)
   # the kernel is the first few blocks:
   findgensNmeth(ri).args[1] := 10 + nrblocks;
   findgensNmeth(ri).args[2] := 5 + middle - 1;
-  # The following is already set, but make it explicit here:
   InitialDataForKernelRecogNode(ri).blocks := ri!.blocks{[1..middle-1]};
   AddMethod(InitialDataForKernelRecogNode(ri).hints, FindHomMethodsProjective.BlocksModScalars, 2000);
   Setimmediateverification(ri,true);
@@ -105,7 +130,18 @@ function(ri, G)
 end);
 
 SLPforElementFuncsProjective.StabilizerChainProj := function(ri,x)
-  local r;
+  local i, z, r;
+  # Over GF(2), genss uses OnPoints as an optimization even in projective
+  # stabilizer chains. In that case we must normalize extension-field scalar
+  # multiples back to a representative over ri!.field before sifting, or else
+  # orb hashes the resulting point as the wrong type.
+  if IsIdenticalObj(ri!.stabilizerchain!.orb!.op, OnPoints) then
+      i := PositionNonZeroInRow(x, 1);
+      z := x[1,i];
+      if not IsOne(z) then
+          x := x / z;
+      fi;
+  fi;
   r := SiftGroupElementSLP(ri!.stabilizerchain,x);
   return r.slp;
 end;
@@ -114,22 +150,31 @@ end;
 #! This method computes a stabiliser chain and a base and strong generating
 #! set using projective actions. This is a last resort method since for
 #! bigger examples no short orbits can be found in the natural action.
-#! The strong generators are the nice generator in this case and expressing
-#! group elements in terms of the nice generators ist just sifting along
+#! The strong generators are the nice generators in this case and expressing
+#! group elements in terms of the nice generators is just sifting along
 #! the stabiliser chain.
 #! @EndChunk
 # TODO: merge FindHomMethodsPerm.StabilizerChainPerm and  FindHomMethodsProjective.StabilizerChainProj ?
-BindRecogMethod(FindHomMethodsProjective, "StabilizerChainProj",
+BindRecogMethod("FindHomMethodsProjective", "StabilizerChainProj",
 "last resort: compute a stabilizer chain (projectively)",
-function(ri, G)
+function(ri)
   local Gm,S,SS,d,f,fu,opt,perms,q;
   d := ri!.dimension;
   f := ri!.field;
   q := Size(f);
   fu := function() return RandomElm(ri,"StabilizerChainProj",true).el; end;
-  opt := rec( Projective := true, RandomElmFunc := fu );
+  opt := rec( Projective := true, RandomElmFunc := fu,
+              FailInsteadOfError := true );
   Gm := GroupWithGenerators(ri!.gensHmem);
   S := StabilizerChain(Gm,opt);
+
+  # genss found no orbit within its length limit. Another attempt would
+  # enumerate up to the limit again, so do not ask for one.
+  if not IsStabilizerChain(S) then
+      Info(InfoRecog,2,"StabilizerChainProj: ",S);
+      return NeverApplicable;
+  fi;
+
   perms := ActionOnOrbit(S!.orb,ri!.gensHmem);
   SS := StabilizerChain(Group(perms));
   if Size(SS) = Size(S) then
@@ -140,17 +185,33 @@ function(ri, G)
       Unbind(S!.opt.RandomElmFunc);
       Setslpforelement(ri,SLPforElementFuncsProjective.StabilizerChainProj);
       SetFilterObj(ri,IsLeaf);
+      # ClassicalNatural knows the type and sets it before calling us
+      if not HasLeafData(ri) then
+          SetLeafData(ri,RECOG.LeafDataStabilizerChain());
+      fi;
   else
       ForgetMemory(S);
-      SetHomom(ri,OrbActionHomomorphism(G,S!.orb));
+      SetHomom(ri,OrbActionHomomorphism(Grp(ri),S!.orb));
       Setmethodsforimage(ri,FindHomDbPerm);
   fi;
   return Success;
 end);
 
 RECOG.HomProjDet := function(data,m)
-  local x;
-  x := LogFFE(DeterminantMat(m),data.z);
+  local i, mm, x;
+  # Since the input is projective, it may be scaled out of the node's base
+  # field. Normalize by the first non-zero entry in the first row; then either
+  # all entries lie in the base field, or else the input is invalid.
+  i := PositionNonZeroInRow(m, 1);
+  mm := m;
+  if not mm[1,i] in data.field then
+      mm := mm / mm[1,i];
+  fi;
+  # verify the matrix is defined over data.field, or a subfield
+  if not IsSubset(data.field, FieldOfMatrixList([mm])) then
+      return fail;
+  fi;
+  x := LogFFE(DeterminantMat(mm),data.z);
   if x = fail then
       return fail;
   fi;
@@ -164,10 +225,11 @@ end;
 #! element <M>g \in <A>G</A></M> is the determinant of a matrix representative of
 #! <M>g</M>, modulo <M>D</M>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "ProjDeterminant",
+BindRecogMethod("FindHomMethodsProjective", "ProjDeterminant",
 "find homomorphism to non-zero scalars mod d-th powers",
-function(ri, G)
-  local H,c,d,detsadd,f,gcd,hom,newgens,q,z;
+function(ri)
+  local G,H,c,d,data,detsadd,f,gcd,hom,newgens,q,z;
+  G := Grp(ri);
   f := ri!.field;
   d := ri!.dimension;
   q := Size(f);
@@ -184,9 +246,10 @@ function(ri, G)
   c := PermList(Concatenation([2..gcd],[1]));
   newgens := List(detsadd,x->c^x);
   H := GroupWithGenerators(newgens);
-  hom := GroupHomByFuncWithData(G,H,RECOG.HomProjDet,
-                                rec(c := c, z := z, gcd := gcd));
+  data := rec(c := c, z := z, gcd := gcd, field := f);
+  hom := GroupHomByFuncWithData(G,H,RECOG.HomProjDet,data);
   SetHomom(ri,hom);
+  Setvalidatehomominput(ri, {ri,x} -> RECOG.HomProjDet(data, x) <> fail);
   Setmethodsforimage(ri,FindHomDbPerm);
   findgensNmeth(ri).args[1] := 8;
   findgensNmeth(ri).args[2] := 5;
@@ -217,7 +280,7 @@ RECOG.HomNormLastBlock := function(data, x)
   if not RECOG.IsBlockScalarMatrix(blocks, x) then
       return fail;
   fi;
-  pos := blocks[Length(blocks)][1];
+  pos := Last(blocks)[1];
   s := x[pos,pos];
   if not IsOne(s) then
       x := s^-1 * x;
@@ -234,11 +297,12 @@ end;
 #! delegates to <C>BlockScalar</C> (see <Ref Subsect="BlockScalar"/>)
 #! and matrix group mode to do the recognition.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "BlockScalarProj",
-"TODO",
-function(ri, G)
+BindRecogMethod("FindHomMethodsProjective", "BlockScalarProj",
+"norm the last scalar block to 1 and continue with BlockScalar",
+function(ri)
   # We just norm the last block and go to matrix methods.
-  local H,data,hom,newgens,g;
+  local G,H,data,hom,newgens,g;
+  G := Grp(ri);
   data := rec( blocks := ri!.blocks );
   newgens := [];
   for g in GeneratorsOfGroup(G) do
@@ -301,6 +365,8 @@ end;
 AddMethod(FindHomDbProjective, FindHomMethodsGeneric.TrivialGroup, 3000);
 #! @EndCode
 
+AddMethod(FindHomDbProjective, FindHomMethodsMatrix.StoredOverLargerField, 1900);
+
 AddMethod(FindHomDbProjective, FindHomMethodsProjective.ProjDeterminant, 1300);
 
 AddMethod(FindHomDbProjective, FindHomMethodsGeneric.FewGensAbelian, 1250);
@@ -331,6 +397,8 @@ AddMethod(FindHomDbProjective, FindHomMethodsProjective.D247, 840);
 # AddMethod(FindHomDbProjective, FindHomMethodsProjective.SporadicsByOrders, 820);
 
 AddMethod(FindHomDbProjective, FindHomMethodsProjective.AltSymBBByDegree, 810);
+
+AddMethod(FindHomDbProjective, FindHomMethodsGeneric.SnAnUnknownDegree, 805);
 
 AddMethod(FindHomDbProjective, FindHomMethodsProjective.TensorDecomposable, 800);
 

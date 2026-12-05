@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Maska Law, Alice C. Niemeyer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -24,8 +22,9 @@
 #############################################################################
 
 
-DeclareInfoClass( "InfoJellyfish" );
-SetInfoLevel( InfoJellyfish, 1 );
+DeclareInfoClass( "InfoRecog_Jellyfish" );
+SetInfoLevel( InfoRecog_Jellyfish, 1 );
+DeclareSynonym("InfoJellyfish", InfoRecog_Jellyfish);  # old name
 
 
 #############################################################################
@@ -176,7 +175,7 @@ RECOG.FirstJellyfish := function( alpha, svalpha, gammaalpha, deltaalpha,
     beta := Random( gammaalpha );
     g := RECOG.NkrTraceSchreierTree( beta, svalpha );
     if g = fail then
-        Info(InfoJellyfish,2,"Schreier tracing failed");
+        Info(InfoRecog_Jellyfish,2,"Schreier tracing failed");
         return fail;
     else g := g^-1;
     fi;
@@ -205,7 +204,7 @@ RECOG.FirstJellyfish := function( alpha, svalpha, gammaalpha, deltaalpha,
         gamma := Random( gams );
         g := RECOG.NkrTraceSchreierTree( gamma, svalpha );
         if g = fail then
-            Info(InfoJellyfish,2,"Schreier tracing failed - 2");
+            Info(InfoRecog_Jellyfish,2,"Schreier tracing failed - 2");
             return fail;
         else g := g^-1;
         fi;
@@ -215,10 +214,10 @@ RECOG.FirstJellyfish := function( alpha, svalpha, gammaalpha, deltaalpha,
     od;
 
     if I = 0 and Size(jellyfish)>Binomial(n-1,k-1)*Binomial(n,k)^(r-1)
-        then Info(InfoJellyfish,2,"gammas ran out for ",[n,k,r]);
+        then Info(InfoRecog_Jellyfish,2,"gammas ran out for ",[n,k,r]);
         return fail;
     elif Size(jellyfish) < Binomial(n-1,k-1)*Binomial(n,k)^(r-1)
-        then Info(InfoJellyfish,2,"too small set remained");
+        then Info(InfoRecog_Jellyfish,2,"too small set remained");
         return fail;
     fi;
 
@@ -411,7 +410,7 @@ RECOG.AllJellyfish := function( G )
     l := Maximum( sizes );
     if Length(Filtered(sizes,i->i=s)) > 1 or
        Length(Filtered(sizes,i->i=l)) > 1 then
-        Info(InfoJellyfish,2,"no unique max or min sized G_alpha orbit");
+        Info(InfoRecog_Jellyfish,2,"no unique max or min sized G_alpha orbit");
         return TemporaryFailure;
     fi;
     s := alphaorbs[ Position(sizes,s) ]; # shortest <G>_<alpha>-orbit
@@ -423,7 +422,7 @@ RECOG.AllJellyfish := function( G )
            Size(l) = Binomial(n-k,k)^r then
             jellyfishone := RECOG.FirstJellyfish(alpha,svalpha,s,l,G,n,k,r);
             if jellyfishone <> fail then
-                Info(InfoJellyfish,2,"found jellyfish for ",p);
+                Info(InfoRecog_Jellyfish,2,"found jellyfish for ",p);
                 alljellyfish := RECOG.GetAllJellyfish( jellyfishone[1],
                                  jellyfishone[2], G,n,k,r );
                 if alljellyfish <> fail then
@@ -431,12 +430,12 @@ RECOG.AllJellyfish := function( G )
                 fi;
             fi;
         else
-            Info(InfoJellyfish,2,
+            Info(InfoRecog_Jellyfish,2,
         "couldn't find orbits of correct size for n=",n," k=",k," r=",r);
         fi;
     od;
 
-    Info(InfoJellyfish,3,"getting jellyfish failed");
+    Info(InfoRecog_Jellyfish,3,"getting jellyfish failed");
     return TemporaryFailure;
 
 end;
@@ -528,11 +527,12 @@ end;
 #! <K>NeverApplicable</K> if no parameters <M>n</M>, <M>k</M>, and <M>r</M> as
 #! above exist.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsPerm, "LargeBasePrimitive",
+BindRecogMethod("FindHomMethodsPerm", "LargeBasePrimitive",
 "recognises large-base primitive permutation groups",
 rec(validatesOrAlwaysValidInput := true),
-function(ri, grp)
-    local res,T,seen,imgens,hom;
+function(ri)
+    local grp,res,T,seen,imgens,hom;
+    grp := Grp(ri);
     if not IsPermGroup(grp) then
         return NeverApplicable;
     fi;

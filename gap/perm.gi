@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -27,13 +25,18 @@
 #!
 #! If the input group moves a large point (currently, this means a point
 #! larger than 10), then this method returns <K>NeverApplicable</K>.
+#!
+#! Note that if a permutation group moves only a small number of points, but
+#! the points are large (e.g. the group acts on [100..105]), then
+#! <Ref Func="ThrowAwayFixedPoints"/> may rewrite this group to a group acting
+#! on small points, thereby making <K>MovesOnlySmallPoints</K> applicable.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsPerm, "MovesOnlySmallPoints",
+BindRecogMethod("FindHomMethodsPerm", "MovesOnlySmallPoints",
 "calculate a stabilizer chain if only small points are moved",
 rec(validatesOrAlwaysValidInput := true),
-function(ri, G)
-  if LargestMovedPoint(G) <= 10 then
-      return FindHomMethodsPerm.StabChain(ri, G);
+function(ri)
+  if LargestMovedPoint(Grp(ri)) <= 10 then
+      return FindHomMethodsPerm.StabChain(ri);
   fi;
   return NeverApplicable;
 end);
@@ -45,11 +48,12 @@ end);
 #! <K>NeverApplicable</K>.
 #! @EndChunk
 #! @BeginCode FindHomMethodsPerm.NonTransitive
-BindRecogMethod(FindHomMethodsPerm, "NonTransitive",
+BindRecogMethod("FindHomMethodsPerm", "NonTransitive",
 "try to find non-transitivity and restrict to orbit",
 rec(validatesOrAlwaysValidInput := true),
-function(ri, G)
-    local hom,la,o;
+function(ri)
+    local G,hom,la,o;
+    G := Grp(ri);
 
     # test whether we can do something:
     if IsTransitive(G) then
@@ -63,12 +67,12 @@ function(ri, G)
     # compute homomorphism into Sym(o), i.e, restrict
     # the permutation action of G to the orbit o
     hom := OrbActionHomomorphism(G,o);
-    # TODO: explanation
+    # hom cannot map a permutation which does not preserve o
     Setvalidatehomominput(ri, {ri,p} -> ForAll(o, x -> (x^p in o)));
     # store the homomorphism into the recognition node
     SetHomom(ri,hom);
 
-    # TODO: explanation
+    # random kernel elements may generate a proper subgroup of the kernel
     Setimmediateverification(ri, true);
 
     # indicate success
@@ -84,17 +88,18 @@ end);
 #! homomorphism to the action on the blocks is defined; otherwise,
 #! the method returns <K>NeverApplicable</K>.
 #! 
-#! If the method is successful then it also gives a hint for the children of
-#! the node by determining whether the kernel of the action on the
-#! block system is solvable. If the answer is yes then the default value 20
-#! for the number of random generators in the kernel construction is increased
-#! by the number of blocks.
+#! If the method is successful then it also gives the kernel the hints
+#! <Ref Subsect="PcgsForBlocks" Style="Text"/> and
+#! <Ref Subsect="BalTreeForBlocks" Style="Text"/>, and sets the number of
+#! random generators in the kernel construction to the number of blocks
+#! plus 3.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsPerm, "Imprimitive",
-"for a imprimitive permutation group, restricts to block system",
+BindRecogMethod("FindHomMethodsPerm", "Imprimitive",
+"for an imprimitive permutation group, restricts to block system",
 rec(validatesOrAlwaysValidInput := true),
-function(ri, G)
-    local blocks,hom,pcgs,subgens;
+function(ri)
+    local G,blocks,hom,pcgs,subgens;
+    G := Grp(ri);
 
     # Only look for primitivity once we know transitivity:
     # This ensures the right trying order even if the ranking is wrong.
@@ -142,17 +147,18 @@ end);
 #! If so, then <C>FindHomMethodsPerm.</C><Ref Subsect="Pcgs" Style="Text"/> is
 #! called, and otherwise <K>NeverApplicable</K> is returned.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsPerm, "PcgsForBlocks",
-"TODO",
-function(ri, G)
-  local blocks,pcgs,subgens;
+BindRecogMethod("FindHomMethodsPerm", "PcgsForBlocks",
+"use a Pcgs if the action on one block is solvable",
+function(ri)
+  local G,blocks,pcgs,subgens;
+  G := Grp(ri);
   blocks := ri!.blocks;   # we know them from above!
   subgens := List(GeneratorsOfGroup(G),g->RestrictedPerm(g,blocks[1]));
   pcgs := Pcgs(Group(subgens));
   if pcgs <> fail then
       # We now know that the kernel is solvable, go directly to
       # the Pcgs method:
-      return FindHomMethodsPerm.Pcgs(ri,G);
+      return FindHomMethodsPerm.Pcgs(ri);
   fi;
   # We have failed, let others do the work...
   return NeverApplicable;
@@ -162,14 +168,16 @@ end);
 #! This method creates a balanced composition tree for the kernel of an
 #! imprimitive group. This is guaranteed as the method is just called
 #! from <C>FindHomMethodsPerm.</C><Ref Subsect="Imprimitive" Style="Text"/>
-#! and itself. The homomorphism for the split in the composition tree used is
-#! induced by the action of <A>G</A> on
-#! half of its blocks.
+#! and itself, so <A>G</A> maps every block to itself. The homomorphism is
+#! the action of <A>G</A> on the points in the second half of the list of
+#! blocks; the kernel fixes these points and is recognised on the first half.
+#! Both get a hint to this method again while they have more than one block.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsPerm, "BalTreeForBlocks",
-"TODO",
-function(ri, G)
-  local blocks,cut,hom,lowerhalf,nrblocks,o,upperhalf,l,n,seto;
+BindRecogMethod("FindHomMethodsPerm", "BalTreeForBlocks",
+"restrict a group fixing every block to the points of the second half of the blocks",
+function(ri)
+  local G,blocks,cut,hom,lowerhalf,nrblocks,o,upperhalf,l,n,seto;
+  G := Grp(ri);
 
   blocks := ri!.blocks;
 
@@ -227,11 +235,12 @@ end;
 #! chain. The method selection process ensures that this function is called
 #! only with small-base inputs, where the method works efficiently.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsPerm, "StabChain",
+BindRecogMethod("FindHomMethodsPerm", "StabChain",
 "for a permutation group using a stabilizer chain",
 rec(validatesOrAlwaysValidInput := true),
-function(ri, G)
-     local Gmem,S,si;
+function(ri)
+     local G,Gmem,S,si;
+     G := Grp(ri);
 
      # We know transitivity and primitivity, because there are higher ranked
      # methods checking for them!
@@ -252,6 +261,7 @@ function(ri, G)
      ri!.stabilizerchain := S;
      Setslpforelement(ri,SLPforElementFuncsPerm.StabChain);
      SetFilterObj(ri,IsLeaf);
+     SetLeafData(ri,RECOG.LeafDataStabilizerChain());
      SetSize(G,SizeStabChain(S));
      SetSize(ri,SizeStabChain(S));
      ri!.Gnomem := G;
@@ -265,17 +275,24 @@ SLPforElementFuncsPerm.StabilizerChainPerm := function(ri,x)
 end;
 
 #! @BeginChunk StabilizerChainPerm
-#! TODO
+#! This method computes a stabiliser chain of <A>G</A> with the function
+#! <C>StabilizerChain</C> of the <Package>genss</Package> package, using the
+#! random elements of the recognition node, and makes the node a leaf. The
+#! strong generators are the nice generators, and elements are written as
+#! straight line programs in them by sifting through the chain. Methods of
+#! higher rank deal with intransitive, imprimitive and large-base primitive
+#! groups and with giants, so the input is usually a primitive group with a
+#! small base.
 #! @EndChunk
 # TODO: merge FindHomMethodsPerm.StabilizerChainPerm and  FindHomMethodsProjective.StabilizerChainProj ?
-BindRecogMethod(FindHomMethodsPerm, "StabilizerChainPerm",
+BindRecogMethod("FindHomMethodsPerm", "StabilizerChainPerm",
 Concatenation(
     "for a permutation group using a stabilizer chain via the ",
     "<URL Text=\"genss package\">",
     "https://gap-packages.github.io/genss/",
     "</URL>"),
 rec(validatesOrAlwaysValidInput := true),
-function(ri, G)
+function(ri)
   local Gm,S;
   Gm := Group(ri!.gensHmem);
   Gm!.pseudorandomfunc := [rec(
@@ -289,6 +306,7 @@ function(ri, G)
   ForgetMemory(S);
   Setslpforelement(ri,SLPforElementFuncsPerm.StabilizerChainPerm);
   SetFilterObj(ri,IsLeaf);
+  SetLeafData(ri,RECOG.LeafDataStabilizerChain());
   return Success;
 end);
 
@@ -407,12 +425,13 @@ end;
 #    million points; this is wasteful, and the second criterion tries to deal
 #    with this.
 
-BindRecogMethod(FindHomMethodsPerm, "ThrowAwayFixedPoints",
-"try to find a huge amount of (possible internal) fixed points",
+BindRecogMethod("FindHomMethodsPerm", "ThrowAwayFixedPoints",
+"try to find a huge amount of (possibly internal) fixed points",
 rec(validatesOrAlwaysValidInput := true),
-function(ri, G)
+function(ri)
       # Check, whether we can throw away fixed points
-      local gens,nrStoredPoints,n,largest,isApplicable,o,hom;
+      local G,gens,nrStoredPoints,n,largest,isApplicable,o,hom;
+      G := Grp(ri);
 
       gens := GeneratorsOfGroup(G);
       nrStoredPoints := Maximum(List(gens,StoredPointsPerm));
@@ -447,11 +466,12 @@ end);
 #! node becomes a leaf node in the recursive scheme. If the input group is
 #! not solvable then the method returns <K>NeverApplicable</K>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsPerm, "Pcgs",
+BindRecogMethod("FindHomMethodsPerm", "Pcgs",
 "use a Pcgs to calculate a stabilizer chain",
 rec(validatesOrAlwaysValidInput := true),
-function(ri, G)
-    local GM,S,pcgs;
+function(ri)
+    local G,GM,S,pcgs;
+    G := Grp(ri);
     GM := Group(ri!.gensHmem);
     GM!.pseudorandomfunc := [rec(
        func := function(ri) return RandomElm(ri,"PCGS",true).el; end,
@@ -469,6 +489,10 @@ function(ri, G)
     ri!.stabilizerchain := S;
     Setslpforelement(ri,SLPforElementFuncsPerm.StabChain);
     SetFilterObj(ri,IsLeaf);
+    # the labels are the identity followed by the pcgs
+    SetLeafData(ri,RECOG.LeafDataPcgs(
+        List(StripMemory(AsList(pcgs)), x -> Position(S.labels,x)),
+        RelativeOrders(pcgs)));
     SetSize(G,SizeStabChain(S));
     SetSize(ri,SizeStabChain(S));
     ri!.Gnomem := G;
@@ -498,6 +522,8 @@ AddMethod(FindHomDbPerm, FindHomMethodsPerm.Giant, 80);
 AddMethod(FindHomDbPerm, FindHomMethodsPerm.Imprimitive, 70);
 
 AddMethod(FindHomDbPerm, FindHomMethodsPerm.LargeBasePrimitive, 60);
+
+AddMethod(FindHomDbPerm, FindHomMethodsGeneric.SnAnUnknownDegree, 58);
 
 AddMethod(FindHomDbPerm, FindHomMethodsPerm.StabilizerChainPerm, 55);
 

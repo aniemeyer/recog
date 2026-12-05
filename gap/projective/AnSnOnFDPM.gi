@@ -4,9 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Stephen Howe, Maska Law, Max Neunhöffer,
-##  Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -54,36 +51,6 @@ RECOG.IterateWithRandomElements := function(func, times, group)
   od;
 
   return fail;
-end;
-
-## Functions for efficient matrix operations
-
-RECOG.Commute := function(g, h);
-# Commute(g,h) returns true if and only if
-# gh = hg
-  ConvertToMatrixRep(g);
-  ConvertToMatrixRep(h);
-  return g*h = h*g;
-end;
-
-RECOG.Conj := function(A, B)
-# Conj(A, B) returns the conjugation of
-# A by B (where A and B are two matrices)
-# That is Conj(A, B) = B^-1*A*B
-
-  ConvertToMatrixRep(B);
-
-  return A^B;
-end;
-
-RECOG.ConjInv := function(A, B)
-# ConjInv(A, B) returns the conjugation of
-# A by B^-1 (where A and B are two matrices)
-# That is ConjInv(A, B) = B*A*B^-1
-
-  ConvertToMatrixRep(B);
-
-  return B*A*B^-1;
 end;
 
 ## Finding a 3-cycle or double transposition
@@ -427,7 +394,6 @@ RECOG.Construct3Cycle := function(mat, fdpm)
     order := Order(mat);
     if     order < (fdpm.dim + 2)^(18*RECOG.LogRat(fdpm.dim + 2, 2))
        and order mod 3 = 0 then
-      ConvertToMatrixRep(mat);
       mat := mat^(order / 3);
       return rec( matrix := mat, order := 3 );
     fi;
@@ -467,7 +433,6 @@ RECOG.ConstructDoubleTransposition := function(mat, fdpm)
     order := Order(mat);
     if     order < (fdpm.dim + 2)^(18*RECOG.LogRat(fdpm.dim + 2, 2))
        and order mod 2 = 0 then
-      ConvertToMatrixRep(mat);
       mat := mat^(order / 2);
       return rec( matrix := mat, order := 2 );
     fi;
@@ -504,13 +469,12 @@ RECOG.DoubleAndShrink := function(g, group, n)
   # get random element and calculate its inverse
   # and gi^ri
   ri := PseudoRandom(group);
-  ConvertToMatrixRep(ri);
   temp := ri^-1;
   rs := [[ri, temp, temp*gi*ri]];
 
   i := 1;
   # find elements that do not commute
-  while RECOG.Commute(gi, rs[i][3]) do
+  while gi * rs[i][3] = rs[i][3] * gi do
     if i >= maxItr then
       return fail;
     fi;
@@ -530,14 +494,14 @@ RECOG.DoubleAndShrink := function(g, group, n)
   s := rs[i][1];
   for j in [i,i-1..2] do
     # calc gs[j-1]^s
-    gconjs := RECOG.Conj(gs[j-1], s);
+    gconjs := gs[j-1]^s;
     # determine new s
-    if RECOG.Commute(gs[j-1], gconjs) then
+    if gs[j-1] * gconjs = gconjs * gs[j-1] then
       # calc gs[j-1]^(rs[j-1]*s)
-      gconjrs := RECOG.Conj(rs[j-1][3], s);
-      if not RECOG.Commute(gs[j-1], gconjrs) then
+      gconjrs := rs[j-1][3]^s;
+      if gs[j-1] * gconjrs <> gconjrs * gs[j-1] then
         s := rs[j-1][1] * s;
-      elif not RECOG.Commute(rs[j-1][3], gconjs) then
+      elif rs[j-1][3] * gconjs <> gconjs * rs[j-1][3] then
         s := s * rs[j-1][2];
       else
         # s := s^(rs[j-1][1]^-1)
@@ -548,7 +512,7 @@ RECOG.DoubleAndShrink := function(g, group, n)
     fi;
   od;
 
-  return RECOG.Conj(g, s);
+  return g^s;
 end;
 
 RECOG.FixedPointSubspace := function(mat, k)
@@ -560,7 +524,7 @@ RECOG.FixedPointSubspace := function(mat, k)
 #      the complement W(<mat>) of F such that for all w
 #      in W(<mat>), w+w<mat>+w<mat>^2+...+w<mat>^(k-1) = 0
 # This function uses the row echelon form of a matrix in order
-# to compute the relevent bases. Requires k mod p <> 0 where
+# to compute the relevant bases. Requires k mod p <> 0 where
 # p is the characteristic of the field.
   local moveLT, trans;
 
@@ -627,9 +591,8 @@ RECOG.SubspaceIntersection := function(basisA, basisB)
     return fail;
   else
     # calculate vector in subspace intersection
-    ConvertToVectorRep(mat[1]);
-    MultRowVector(mat[1], nullv[1][1]);
-    AddRowVector(mat[1], mat[2], nullv[1][2]);
+    MultVector(mat[1], nullv[1][1]);
+    AddVector(mat[1], mat[2], nullv[1][2]);
     return mat[1];
   fi;
 end;
@@ -659,7 +622,6 @@ RECOG.FindBasisElement := function(g, group, epsilon, fdpm)
       if (   (g.order = 2 and Order(gh) = 6)
           or (g.order = 3 and Order(gh) = 5)) then
         # return intersection of the totally moved subspaces
-        ConvertToMatrixRep(h);
         temp := h^-1;
         return RECOG.SubspaceIntersection(
                    RECOG.FixedPointSubspace(g.matrix,  g.order)[2],
@@ -688,7 +650,6 @@ RECOG.Power := function(xs, k)
   while q > 0 do
     # extend the list if we have to
     if xn > Length(xs) then # we have xn = Length(xs) + 1
-      ConvertToMatrixRep(xs[xn - 1]);
       Add(xs, xs[xn - 1]^2);
     fi;
     # if this bit in the binary expansion of k is 1
@@ -729,7 +690,6 @@ RECOG.VectorImagesUnder := function(v, h, k)
 
   hs := [h];
   for p in [1..LogInt(k, 2)] do
-    ConvertToMatrixRep(hs[p]);
     Add(hs, hs[p]^2);
   od;
 
@@ -804,7 +764,6 @@ RECOG.MoreBasisVectors := function(x, g, v, fdpm)
   fi;
 
   # Calculate the vectors we will consider
-  ConvertToMatrixRep(g.matrix);
   vs := [];
   for k in [1..i] do
     Add(vs, v);
@@ -815,7 +774,6 @@ RECOG.MoreBasisVectors := function(x, g, v, fdpm)
   # where 2^k <= n < 2^(k+1) in log n time
   xs := [x];
   for k in [1..Int(LogInt(fdpm.dim + 2, 2))] do
-    ConvertToMatrixRep(xs[k]);
     Add(xs, xs[k]^2);
   od;
 
@@ -830,7 +788,6 @@ RECOG.MoreBasisVectors := function(x, g, v, fdpm)
   # x, ..., x^(n-1) (in log n time). Then we will have
   # the vectors vg^ix, ..., vg^ix^(n-1) for i = 0, 1, 2,
   # if g rep. a 3-cycle and i = 0, otherwise
-  ConvertToMatrixRep(vs);
   vImgs := TransposedMat(RECOG.VectorImages(vs, xs));
 
   # Calculate r(vg^i, x) for i = 0,1,2 if
@@ -894,7 +851,7 @@ RECOG.RowSpaceBasis  := function(mat)
 # RowSpaceGenerators(<mat>) returns the rows of
 # <mat> that form a basis for the row space
 # of <mat>. This code borrows from the
-# implementation of SemiEchcelonMatDestructive.
+# implementation of SemiEchelonMatDestructive.
 
   local basis,   # vectors of mat forming a basis
                  # for the row space of mat
@@ -932,7 +889,7 @@ RECOG.RowSpaceBasis  := function(mat)
       # if row does not already have a zero in this
       # column
       if not IsZero(x) then
-        AddRowVector(row, vectors[c], -x);
+        AddVector(row, vectors[c], -x);
       fi;
     od;
 
@@ -940,7 +897,7 @@ RECOG.RowSpaceBasis  := function(mat)
     c := PositionNonZero(row);
     if c <= ncols then
       # mult row by row[c]^-1 so leading coeff. is 1
-      MultRowVector(row, row[c]^-1);
+      MultVector(row, row[c]^-1);
       Add(vectors, row);
       Add(nzheads, c);
       # add mat[r] to basis
@@ -1038,13 +995,12 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
 
   # calc vi*x w.r.t. basis vi: for finding interval vectors
   P := RECOG.ExtendToBasisEchelon(vs, fdpm.dim, fdpm.field);
-  ConvertToMatrixRep(P);
+  P := ImmutableMatrix(fdpm.field, P);
   Pinv := P^-1;
   if Pinv = fail then
     return fail;
   else
     vsx := P * x * Pinv;
-    ConvertToMatrixRep(vsx);
   fi;
 
   # Find scalar b and i,j such that x = bh and j = i^h
@@ -1062,11 +1018,10 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
     ih := fail; # we have not found the image of i yet
 
     vsum := ShallowCopy(vsx[i]);
-    ConvertToVectorRep(vsum);
     # find j s.t. vi*x + ... + vj*x is an interval vector in
     # span of vs
     for j in [i+1..s] do
-      AddRowVector(vsum, vsx[j]);
+      AddVector(vsum, vsx[j]);
 
       # find interval (if any) of vsum
       ints := RECOG.IsIntervalVector(vsum, s);
@@ -1091,10 +1046,9 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
     # if we haven't found i^h try another way
     if ih = fail then
       vsum := ShallowCopy(vsx[i]);
-      ConvertToVectorRep(vsum);
       # find j s.t. vj*x + ... + vi*x is an interval vector
       for j in [i-1,i-2..1] do
-        AddRowVector(vsum, vsx[j]);
+        AddVector(vsum, vsx[j]);
         # find interval (if any) of vsum
         ints := RECOG.IsIntervalVector(vsum, s);
         if ints <> fail then # we can find (i+1)^h and so i^h and b
@@ -1120,14 +1074,12 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
   else # look for i < s such that vi*x + v(i+1)*x is an interval vector
     i := 1;
     temp := ShallowCopy(vsx[i]);
-    ConvertToVectorRep(temp);
-    AddRowVector(temp, vsx[i+1]);
+    AddVector(temp, vsx[i+1]);
     inti := RECOG.IsIntervalVector(temp, s);
     while inti = fail and i < s - 1 do
       i := i + 1;
       temp := ShallowCopy(vsx[i]);
-      ConvertToVectorRep(temp);
-      AddRowVector(temp, vsx[i+1]);
+      AddVector(temp, vsx[i+1]);
       inti := RECOG.IsIntervalVector(temp, s);
     od;
     # check whether we found an i
@@ -1137,11 +1089,10 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
       # we only try this for i <= s - 2
       if i = s - 1 then
         vsum := ShallowCopy(vsx[i]);
-        ConvertToVectorRep(vsum);
-        AddRowVector(vsum, vsx[i+1]);
+        AddVector(vsum, vsx[i+1]);
         # find j s.t. vi*x + v(i+1)^x + ... + vj*x is an interval vector
         for j in [i+2..s] do
-          AddRowVector(vsum, vsx[j]);
+          AddVector(vsum, vsx[j]);
           # find interval (if any) of vsum
           ints := RECOG.IsIntervalVector(vsum, s);
           if ints <> fail then # we can find i^h and b
@@ -1164,11 +1115,10 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
       # if we haven't found ih try another way
       if ih = fail then
         vsum := ShallowCopy(vsx[i]);
-        ConvertToVectorRep(vsum);
-        AddRowVector(vsum, vsx[i+1]);
+        AddVector(vsum, vsx[i+1]);
         # find j s.t. vj*x + ... + vi*x + v(i+1)*x is an interval vector
         for j in [i-1,i-2..1] do
-          AddRowVector(vsum, vsx[j]);
+          AddVector(vsum, vsx[j]);
           # find interval (if any) of vsum
           ints := RECOG.IsIntervalVector(vsum, s);
           if ints <> fail then # we can find (i+1)^h and so i^h and b
@@ -1197,36 +1147,31 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
   fi;
   # found ih and b
 
-  # calc -1 in field, for use with AddRowVector
+  # calc -1 in field, for use with AddVector
   mone := -One(fdpm.field);
 
   # calc vi*h w.r.t. basis vs
   vsx := b^-1 * vsx;
   # calc vi*h not w.r.t. basis vs
   vsh := vs * b^-1*x;
-  ConvertToMatrixRep(vsh);
 
   # extend linked sequence
   vsum := ShallowCopy(vsx[i]);
-  ConvertToVectorRep(vsum);
   vsumh := ShallowCopy(vsh[i]);
-  ConvertToVectorRep(vsumh);
   for j in [i+1..s] do
     # calc vi*h + v(i+1)*h + ... + vj*h w.r.t to basis vs
-    AddRowVector(vsum, vsx[j]);
+    AddVector(vsum, vsx[j]);
     # calc vi*h + v(i+1)*h + ... + vj*h w.r.t. to standard basis
-    AddRowVector(vsumh, vsh[j]);
+    AddVector(vsumh, vsh[j]);
     if RECOG.IsIntervalVector(vsum,s) = fail then
       # vsum is not an interval vector so vsumh is an interval
       # vector not in the span of vs
       temp := ShallowCopy(vsumh);
-      ConvertToVectorRep(temp);
-      AddRowVector(temp, us[ih]);
+      AddVector(temp, us[ih]);
       Add(us, temp); # us[s+2] := vi*h + ... + vj*h + us[ih]
 
       temp := ShallowCopy(us[s+2]);
-      ConvertToVectorRep(temp);
-      AddRowVector(temp, us[s+1], mone);
+      AddVector(temp, us[s+1], mone);
       Add(vs, temp); # vs[s+1] := us[s+2] - us[s+1]
 
       s := s + 1;
@@ -1240,15 +1185,13 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
   if i <> 1 then
     # vsum = v1*h + ... + v(i-1)*h
     vsum := ShallowCopy(vsx[1]);
-    ConvertToVectorRep(vsum);
     for temp in [2..i-1] do
-      AddRowVector(vsum, vsx[temp]);
+      AddVector(vsum, vsx[temp]);
     od;
 
     vsumh := ShallowCopy(vsh[1]);
-    ConvertToVectorRep(vsumh);
     for temp in [2..i-1] do
-      AddRowVector(vsumh, vsh[temp]);
+      AddVector(vsumh, vsh[temp]);
     od;
 
     j := 0;
@@ -1256,26 +1199,23 @@ RECOG.FindBasis := function(x, vs, us, fdpm)
       if RECOG.IsIntervalVector(vsum, s) = fail then
         # vsum is an interval vector not in the span of vs
         temp := ShallowCopy(us[ih]);
-        ConvertToVectorRep(temp);
-        AddRowVector(temp, vsumh, mone);
+        AddVector(temp, vsumh, mone);
         Add(us, temp);
 
         temp := ShallowCopy(us[s+2]);
-        ConvertToVectorRep(temp);
-        AddRowVector(temp, us[s+1], mone);
+        AddVector(temp, us[s+1], mone);
         Add(vs, temp);
         s := s + 1;
         if s = fdpm.dim then
           # return vs and us if they span the fully deleted permutation
           # module. Note: us[1] = u1 = 0
-          ConvertToMatrixRep(vs);
           return [vs, us{[2..s+1]}];
         fi;
       fi;
       j := j + 1;
       # calc vj*h + ... + v(i-1)*h
-      AddRowVector(vsum, vsx[j], mone);
-      AddRowVector(vsumh, vsh[j], mone);
+      AddVector(vsum, vsx[j], mone);
+      AddVector(vsumh, vsh[j], mone);
     until j = i - 1;
   fi;
 
@@ -1329,8 +1269,6 @@ RECOG.ExpectedForm := function(row, fdpmDim, nAmbig)
     # check row = [..b..-b..] for some b
     if row[posNonZero[1]] = -row[posNonZero[2]] then
       return [row[posNonZero[1]], posNonZero + 1];
-    else
-      return fail;
     fi;
   elif Length(posNonZero) >= fdpmDim - 1 and nAmbig then # only if delta = 2
     # determine +/- b: find two entries that are the same
@@ -1356,12 +1294,11 @@ RECOG.ExpectedForm := function(row, fdpmDim, nAmbig)
       if row[posNotB[1]] = 2*b then
         return [b, [posNotB[1]+1, fdpmDim + 2]];
       fi;
-    else # there are three different field elements in row
-      return fail;
     fi;
-  else # wrong number positions with non-zero entries
-    return fail;
   fi;
+
+  # row is not of the form b*(u_ix - u_1x)
+  return fail;
 end;
 
 RECOG.FindPermutation := function(rs, fdpm)
@@ -1459,7 +1396,7 @@ RECOG.RecogniseFDPM := function(group, field, eps)
         v,       # a vector from a linked basis
         k,       # a counter
         vs,      # a linked sequence of vectors
-        us,      # the alterate basis
+        us,      # the alternate basis
         uvs,     # output of CompleteBasis
         cob,     # change of basis matrix, to the basis u_i
                  # for i = 2,...,n-delta+1
@@ -1483,7 +1420,7 @@ RECOG.RecogniseFDPM := function(group, field, eps)
     return fail;
   fi;
 
-  Info(InfoFDPM, 2, "Searching for 3-cycle or double-transposition.");
+  Info(InfoRecog_FDPM, 2, "Searching for 3-cycle or double-transposition.");
 
   # find 3-cycle or double transposition
   if fdpm.fieldChar = 3 then
@@ -1524,24 +1461,24 @@ RECOG.RecogniseFDPM := function(group, field, eps)
 
   # check we found a 3-cycle or double transposition
   if g = fail then
-    Info(InfoFDPM, 2, "Could not find 3-cycle or double-transposition.");
+    Info(InfoRecog_FDPM, 2, "Could not find 3-cycle or double-transposition.");
     return fail;
   fi;
 
   if g.order = 3 then
-    Info(InfoFDPM, 2, "Found 3-cycle.");
+    Info(InfoRecog_FDPM, 2, "Found 3-cycle.");
   else
-    Info(InfoFDPM, 2, "Found double-transposition.");
+    Info(InfoRecog_FDPM, 2, "Found double-transposition.");
   fi;
 
   # find first basis vector
   v := RECOG.FindBasisElement(g, group, eps, fdpm);
   if v = fail then
-    Info(InfoFDPM, 2, "Could not find basis element.");
+    Info(InfoRecog_FDPM, 2, "Could not find basis element.");
     return fail;
   fi;
 
-  Info(InfoFDPM, 2, "Found first basis element.");
+  Info(InfoRecog_FDPM, 2, "Found first basis element.");
 
   # extend basis
   if g.order = 3 then
@@ -1558,11 +1495,11 @@ RECOG.RecogniseFDPM := function(group, field, eps)
   fi;
 
   if vs = fail then
-    Info(InfoFDPM, 2, "Could not find linked sequence of vectors.");
+    Info(InfoRecog_FDPM, 2, "Could not find linked sequence of vectors.");
     return fail;
   fi;
 
-  Info(InfoFDPM, 2, "Found linked sequence of vectors.");
+  Info(InfoRecog_FDPM, 2, "Found linked sequence of vectors.");
 
   # complete basis
 
@@ -1571,7 +1508,6 @@ RECOG.RecogniseFDPM := function(group, field, eps)
   for k in [1..Length(vs)] do
     Add(us, us[k] + vs[k]);
   od;
-  ConvertToMatrixRep(us);
 
   uvs := RECOG.IterateWithRandomElements(
              m -> RECOG.FindBasis(m, vs, us, fdpm),
@@ -1580,17 +1516,16 @@ RECOG.RecogniseFDPM := function(group, field, eps)
              group);
 
   if uvs = fail then
-    Info(InfoFDPM, 2, "Could not complete basis.");
+    Info(InfoRecog_FDPM, 2, "Could not complete basis.");
     return fail;
   fi;
 
-  Info(InfoFDPM, 2, "Found change of basis matrix.");
+  Info(InfoRecog_FDPM, 2, "Found change of basis matrix.");
 
   # determine permutations and scalars: uvs[2] contains the
   # change of basis matrix that takes group elements into
-  # our prefered form
-  cob := uvs[2];
-  ConvertToMatrixRep(cob);
+  # our preferred form
+  cob := ImmutableMatrix(fdpm.field, uvs[2]);
   cobi := cob^-1;
   if cobi = fail then
     return fail;

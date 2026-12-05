@@ -18,12 +18,19 @@ SetPackageInfo( rec(
 
 PackageName := "recog",
 Subtitle := "A package for constructive recognition of permutation and matrix groups",
-Version := "1.4.4dev",
-Date := "22/01/2025", # dd/mm/yyyy format
+Version := "1.6dev",
+Date := "19/05/2026", # dd/mm/yyyy format
 License := "GPL-3.0-or-later",
 
 ##  Information about authors and maintainers.
 Persons := [
+  rec(
+    LastName      := "recog team",
+    FirstNames    := "The",
+    IsAuthor      := false,
+    IsMaintainer  := true,
+    Email         := "recog@gap-system.org",
+  ),
   rec(
     LastName      := "Neunhöffer",
     FirstNames    := "Max",
@@ -38,6 +45,25 @@ Persons := [
     IsMaintainer  := false,
   ),
   rec(
+    LastName      := "Horn",
+    FirstNames    := "Max",
+    IsAuthor      := true,
+    IsMaintainer  := true,
+    Email         := "mhorn@rptu.de",
+    WWWHome       := "https://www.quendi.de/math",
+    GitHubUsername := "fingolfin",
+    Place         := "Kaiserslautern",
+    Institution   := "RPTU Kaiserslautern-Landau"
+  ),
+
+  rec(
+    LastName      := "Ankaralioglu",
+    FirstNames    := "Nurullah",
+    IsAuthor      := false,
+    IsMaintainer  := false,
+    Email         := "ankarali@atauni.edu.tr",
+  ),
+  rec(
     LastName      := "Bernhardt",
     FirstNames    := "Dominik",
     IsAuthor      := false,
@@ -45,14 +71,6 @@ Persons := [
     Email         := "bernhardt@mathb.rwth-aachen.de",
     Place         := "Aachen",
     Institution   := "RWTH Aachen University",
-    #WWWHome       := "https://www.mathb.rwth-aachen.de/cms/MATHB/Der-Lehrstuhl/Team/Wissenschaftliche-Beschaeftigte/~rnsg/Dominik-Bernhardt/lidx/1/"
-  ),
-  rec(
-    LastName      := "Ankaralioglu",
-    FirstNames    := "Nurullah",
-    IsAuthor      := false,
-    IsMaintainer  := false,
-    Email         := "ankarali@atauni.edu.tr",
   ),
   rec(
     LastName      := "Brooksbank",
@@ -72,15 +90,30 @@ Persons := [
     Place         := "Aachen",
     Institution   := "Lehrstuhl D für Mathematik, RWTH Aachen",
   ),
+  rec(
+    LastName      := "Eisenbrand",
+    FirstNames    := "Till",
+    IsAuthor      := false,
+    IsMaintainer  := false,
+    Email         := "t.mueller@math.rptu.de",
+    GitHubUsername := "Till-Eisen",
+    Place         := "Kaiserslautern",
+    Institution   := "RPTU Kaiserslautern-Landau"
+  ),
 rec(
     LastName      := "Hähndel",
     FirstNames    := "Paula",
     IsAuthor      := false,
     IsMaintainer  := false,
     Email         := "paula.haehndel@mathematik.uni-halle.de",
-    WWWHome       := "https://algebra.mathematik.uni-halle.de/haehndel/",
     Place         := "Halle (Saale)",
     Institution   := "Martin-Luther-Universität Halle-Wittenberg"
+  ),
+  rec(
+    LastName      := "Howe",
+    FirstNames    := "Stephen",
+    IsAuthor      := false,
+    IsMaintainer  := false,
   ),
   rec(
     LastName      := "Hulpke",
@@ -93,18 +126,11 @@ rec(
     Institution   := "Colorado State University"
   ),
   rec(
-    LastName      := "Howe",
-    FirstNames    := "Stephen",
-    IsAuthor      := false,
-    IsMaintainer  := false,
-  ),
-  rec(
     LastName      := "Jefferson",
     FirstNames    := "Christopher",
     IsAuthor      := false,
     IsMaintainer  := false,
     Email         := "caj21@st-andrews.ac.uk",
-    WWWHome       := "https://caj.host.cs.st-andrews.ac.uk",
     Place         := "St Andrews",
     Institution   := "University of St Andrews"
   ),
@@ -123,9 +149,18 @@ rec(
     IsAuthor      := false,
     IsMaintainer  := false,
     Email         := "sal@cs.st-andrews.ac.uk",
-    WWWHome       := "http://www-groups.mcs.st-and.ac.uk/~sal",
     Place         := "St Andrews",
     Institution   := "University of St Andrews"
+  ),
+  rec(
+    LastName      := "Lübeck",
+    FirstNames    := "Frank",
+    IsAuthor      := false,
+    IsMaintainer  := false,
+    Email         := "Frank.Luebeck@Math.RWTH-Aachen.De",
+    WWWHome       := "https://www.math.rwth-aachen.de/~Frank.Luebeck",
+    Place         := "Aachen",
+    Institution   := "Lehrstuhl für Algebra und Zahlentheorie, RWTH Aachen"
   ),
   rec(
     LastName      := "Malle",
@@ -133,9 +168,9 @@ rec(
     IsAuthor      := false,
     IsMaintainer  := false,
     Email         := "malle@mathematik.uni-kl.de",
-    WWWHome       := "https://www.mathematik.uni-kl.de/~malle/",
+    WWWHome       := "https://agag-malle.math.rptu.de/~malle/en/",
     Place         := "Kaiserslautern",
-    Institution   := "Universität Kaiserslautern",
+    Institution   := "RPTU Kaiserslautern-Landau",
   ),
   rec(
     LastName      := "Niemeyer",
@@ -158,25 +193,19 @@ rec(
     Institution   := "University of Auckland",
   ),
   rec(
+    LastName      := "Rober",
+    FirstNames    := "Friedrich",
+    IsAuthor      := false,
+    IsMaintainer  := false,
+  ),
+  rec(
     LastName      := "Roney-Dougal",
     FirstNames    := "Colva M.",
     IsAuthor      := false,
     IsMaintainer  := false,
     Email         := "colva@mcs.st-and.ac.uk",
-    WWWHome       := "http://www-groups.mcs.st-and.ac.uk/~colva",
     Place         := "St Andrews",
     Institution   := "University of St Andrews"
-  ),
-  rec(
-    LastName      := "Horn",
-    FirstNames    := "Max",
-    IsAuthor      := false,
-    IsMaintainer  := true,
-    Email         := "mhorn@rptu.de",
-    WWWHome       := "https://www.quendi.de/math",
-    GitHubUsername := "fingolfin",
-    Place         := "Kaiserslautern",
-    Institution   := "RPTU Kaiserslautern-Landau"
   ),
  rec(
     LastName      := "Siccha",
@@ -187,16 +216,28 @@ rec(
     #WWWHome       := "https://www.mathematik.rwth-aachen.de/go/id/bkbg/gguid/0x28CF75713F0B7744BEF1377FB3F6748E/ikz/11/allou/1/lidx/1/",
     Place         := "Aachen",
     Institution   := "RWTH Aachen University"
-  ), 
+  ),
   rec(
-    LastName      := "Wilson",
-    FirstNames    := "Wilf",
+    LastName      := "Wagner",
+    FirstNames    := "Martin",
     IsAuthor      := false,
     IsMaintainer  := false,
-    Email         := "gap@wilf-wilson.net",
-    WWWHome       := "https://wilf.me"
+    Email         := "marwagne@rptu.de",
+    GitHubUsername := "SoongNoonien",
+    Place         := "Kaiserslautern",
+    Institution   := "RPTU Kaiserslautern-Landau"
   ),
-rec(
+  rec(
+    LastName      := "Wiedemann",
+    FirstNames    := "Torben",
+    IsAuthor      := false,
+    IsMaintainer  := false,
+    Email         := "torben.wiedemann@rptu.de",
+    GitHubUsername := "TWiedemann",
+    Place         := "Kaiserslautern",
+    Institution   := "RPTU Kaiserslautern-Landau"
+  ),
+  rec(
     LastName      := "Whybrow",
     FirstNames    := "Madeleine",
     IsAuthor      := false,
@@ -206,26 +247,17 @@ rec(
     Place         := "Primorska",
     Institution   := "University of Primorska"
   ),
+  rec(
+    LastName      := "Wilson",
+    FirstNames    := "Wilf",
+    IsAuthor      := false,
+    IsMaintainer  := false,
+    Email         := "gap@wilf-wilson.net",
+    WWWHome       := "https://wilf.me"
+  ),
 ],
 
-##  Status information. Currently the following cases are recognized:
-##    "accepted"      for successfully refereed packages
-##    "deposited"     for packages for which the GAP developers agreed
-##                    to distribute them with the core GAP system
-##    "dev"           for development versions of packages
-##    "other"         for all other packages
-##
-# Status := "accepted",
 Status := "deposited",
-
-##  You must provide the next two entries if and only if the status is
-##  "accepted" because is was successfully refereed:
-# format: 'name (place)'
-# CommunicatedBy := "Mike Atkinson (St. Andrews)",
-#CommunicatedBy := "",
-# format: mm/yyyy
-# AcceptDate := "08/1999",
-#AcceptDate := "",
 
 SourceRepository := rec(
     Type := "git",
@@ -241,11 +273,11 @@ ArchiveURL      := Concatenation( ~.SourceRepository.URL,
 ArchiveFormats := ".tar.gz .tar.bz2",
 
 ##  Here you  must provide a short abstract explaining the package content
-##  in HTML format (used on the package overview Web page) and an URL
+##  in HTML format (used on the package overview Web page) and a URL
 ##  for a Webpage with more detailed information about the package
 ##  (not more than a few lines, less is ok):
 ##  Please, use '<span class="pkgname">GAP</span>' and
-##  '<span class="pkgname">MyPKG</span>' for specifing package names.
+##  '<span class="pkgname">MyPKG</span>' for specifying package names.
 ##
 AbstractHTML := """
     <p><b>Warning:</b> This package is still under development and
@@ -266,13 +298,13 @@ PackageDoc := rec(
 ),
 
 Dependencies := rec(
-  GAP := ">=4.11",
+  GAP := ">=4.16",
   NeededOtherPackages := [
-    ["AtlasRep", ">= 1.4.0"],
-    ["FactInt", ">= 1.5.2"],
-    ["Forms", ">= 1.2"],
-    ["genss", ">= 1.3"],
-    ["Orb", ">= 3.4"],
+    ["AtlasRep", ">= 2.1.11"],
+    ["FactInt", ">= 1.6.3"],
+    ["Forms", ">= 1.3.0"],
+    ["genss", ">= 1.6.9"],
+    ["Orb", ">= 5.1.0"],
   ],
   SuggestedOtherPackages := [],
   ExternalConditions := []
@@ -287,12 +319,29 @@ Keywords := ["group recognition", "matrix group recognition",
 
 AutoDoc := rec(
     TitlePage := rec(
+        # instead of the persons with IsAuthor
+        Author := [ "The recog team<Email>recog@gap-system.org</Email>" ],
+        # names every contributor, i.e. every person who is neither author
+        # nor maintainer
+        Acknowledgements := CallFuncList( function( persons )
+            local names;
+            names := List( Filtered( persons,
+                                     p -> not p.IsAuthor and not p.IsMaintainer ),
+                           p -> Concatenation( p.FirstNames, " ", p.LastName ) );
+            return Concatenation(
+                "Max Neunhöffer and Ákos Seress created <Package>recog</Package>.\n",
+                "Max Horn has maintained and developed it since 2014.<P/>\n",
+                "\n",
+                "Many thanks for contributions go to\n",
+                JoinStringsWithSeparator( names{[ 1 .. Length( names ) - 1 ]}, ",\n" ),
+                ", and ", Last( names ), ".\n" );
+        end, [ ~.Persons ] ),
         Copyright := Concatenation(
                     "&copyright; 2005-2014 by Max Neunhöffer and Ákos Seress<P/>\n",
-                    "&copyright; 2005-2022 by its authors, see file <F>COPYRIGHT</F> for details.<P/>\n",
+                    "&copyright; 2005-2026 by its authors, see file <F>COPYRIGHT</F> for details.<P/>\n",
                     "\n",
                     "This package may be distributed under the terms and conditions of the\n",
-                    "GNU Public License Version 3 or (at your option) any later version.\n"
+                    "GNU General Public License Version 3 or (at your option) any later version.\n"
                 ),
     )
 ),

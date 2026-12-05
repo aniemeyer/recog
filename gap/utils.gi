@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -18,7 +16,7 @@
 #   exponent := ...,             # exponent of the group
 #   size := ...,                 # group order
 #   allorders := ...,            # list of all possible element orders in G
-#   freqorders := ...,           # list of orders such that probabability
+#   freqorders := ...,           # list of orders such that probability
 #                                # that a random el has one of these is ~ 1/2
 #   probability := ...,          # probability that a random element has an
 #                                # order in freqorders
@@ -130,3 +128,33 @@ RECOG.CachePrimesUpTo := function(n)
     RECOG.PrimesCacheUpperBound := n;
 end;
 
+# compute the eigenspace of `mat` for the given eigenvalue lambda`
+RECOG.EigenspaceMat := function(mat, lambda)
+    local i;
+    mat := MutableCopyMat( mat );
+    # since mat is a copy, we can efficiently "subtract an identity matrix"
+    for i in [1..NrRows(mat)] do
+        mat[i,i] := mat[i,i] - lambda;
+    od;
+    # since mat is a copy we can use NullspaceMatDestructive instead of NullspaceMat
+    return NullspaceMatDestructive(mat);
+end;
+
+# compute fixed space of mat, i.e. eigenspace for eigenvalue 1
+RECOG.FixspaceMat := function(mat)
+    return RECOG.EigenspaceMat(mat, 1);
+end;
+
+# Mutable copy of the matrix m with rows in GAP's representation for vectors
+# over the field f. orb picks an orbit's hash function from the
+# representation of its first point, so rows compressed over a proper
+# subfield of f make the hash fail on later points. For fields with more
+# than 256 elements ConvertToMatrixRep fails and leaves such rows unchanged;
+# make them plain.
+RECOG.MutableCopyMatOverField := function(m, f)
+    m := MutableCopyMat(m);
+    if ConvertToMatrixRep(m, f) = fail then
+        m := List(m, PlainListCopy);
+    fi;
+    return m;
+end;

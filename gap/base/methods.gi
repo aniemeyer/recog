@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Sergio Siccha.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -66,7 +64,11 @@ function(stamp, comment, arg...)
         opt := rec();
     fi;
 
-    r := rec(func := func);
+    r := rec(
+        func := func,
+        linenumber := INPUT_LINENUMBER(),
+        filename := INPUT_FILENAME(),
+        );
     if IsBound(opt.validatesOrAlwaysValidInput) then
         # method.validatesOrAlwaysValidInput for now only stores
         # meta-information. It may be used in the future, see github issue
@@ -80,14 +82,24 @@ function(stamp, comment, arg...)
 end);
 
 InstallGlobalFunction(BindRecogMethod,
-function(r, arg...)
+function(rname, arg...)
+    local r, name;
+    if IsString(rname) then
+      r := ValueGlobal(rname);
+    else
+      Error("<rname> must be the name of a global variable containing a record");
+    fi;
     r.(arg[1]) := CallFuncList(RecogMethod, arg);
+    name := Concatenation(rname, ".", arg[1]);
+    SetNameFunction(r.(arg[1])!.func, name);
 end);
 
 InstallGlobalFunction(CallRecogMethod,
-function(m, args)
+function(m, ri)
+    local f;
     if not IsRecogMethod(m) then
         ErrorNoReturn("<m> must be a RecogMethod, but is ", m);
     fi;
-    return CallFuncList(UnpackRecogMethod(m), args);
+    f := UnpackRecogMethod(m);
+    return f(ri);
 end);

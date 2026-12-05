@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress, Max Horn.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -23,7 +21,7 @@ RECOG.DecomposeNilpotent := function(data,el)
   if o = 1 then
       return [el,el,0,0];
   fi;
-  f := Factors(o);
+  f := FactorsInt(o);
   fac := [];
   ker := [];
   for p in f do
@@ -76,18 +74,17 @@ end;
 #! p-group for some prime p. Make sure that the !.projective component is set
 #! correctly such that we can set the right Order method.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsGeneric, "KnownNilpotent",
+BindRecogMethod("FindHomMethodsGeneric", "KnownNilpotent",
 "method for nilpotent groups which are not p-groups",
-function(ri,G)
+function(ri)
   local H,cut,data,gens,decompositionData,gensfac,gensker,gensm,hom,ords,primes;
-  gens := GeneratorsOfGroup(G);
+  gens := GeneratorsOfGroup(Grp(ri));
   gensm := GeneratorsWithMemory(gens);
   if IsBound(ri!.primes) then    # this is a message from ourselves from above!
       primes := ri!.primes;
   else
       ords := List(gens,OrderFunc(ri));
-      primes := Union(List(ords,o->Set(Factors(o))));
-      RemoveSet(primes,1);    # in case there were identities!
+      primes := Union(List(ords,PrimeDivisors));
   fi;
   if Length(primes) < 2 then
       return NeverApplicable;   # not our beer
@@ -101,7 +98,7 @@ function(ri,G)
   gensker := List(decompositionData,x -> x[1]);
   ri!.decompositionExponents := List(decompositionData, x -> x[3]);
   H := GroupWithGenerators(gensfac);
-  hom := GroupHomByFuncWithData(G,H,RECOG.HomForNilpotent,data);
+  hom := GroupHomByFuncWithData(Grp(ri),H,RECOG.HomForNilpotent,data);
   SetHomom(ri,hom);
   InitialDataForImageRecogNode(ri).primes := primes{[1..cut]};
   InitialDataForKernelRecogNode(ri).primes := primes{[cut+1..Length(primes)]};

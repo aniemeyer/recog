@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -57,12 +55,12 @@ RECOG.whichpower:=function(r,n,q,spa,spb,x)
 
     v:=spa[1]*x;
     w:=SolutionMat(spa,v);
-    j:=Position(List(w,y->y<>0*Z(q)),true);
+    j:=PositionNonZero(w);
     j:=Int( (j-1)/r ^(n-1));
 
     v:=spb[1]*x;
     w:=SolutionMat(spb,v);
-    i:=Position(List(w,y->y<>0*Z(q)),true);
+    i:=PositionNonZero(w);
     i:=Int( (i-1)/r ^(n-1));
 
     return [i,j];
@@ -81,7 +79,7 @@ RECOG.ActionOnBlocks := function(r,n,q,blks,x)
     perm:=[];
     for i in [1..ell] do
       w:=blocks[1+(i-1)*(Length(blocks)/ell)];
-      j:=Position(List(w,y->y<>0*Z(q)),true);
+      j:=PositionNonZero(w);
       j:=1+Int( (j-1)/(Length(blocks)/ell));
       perm[i]:=j;
     od;
@@ -164,24 +162,31 @@ RECOG.RadBasis:=function(r,n,q,rad)
          Collected(List(rad,x->IsDiagonalMat(nicebasis*x*niceinv))));
     diagrad:=List(rad,x->DiagonalOfMat(nicebasis*x*niceinv));
 
-    #write each vector in diagrad as scalar times a vector over GF(r)
+    # write each vector in diagrad as scalar times a vector over GF(r)
     action:= [];
     for i in [1..Length(diagrad)] do
         action[i]:=List(diagrad[i],x-> x/diagrad[i][1]);
     od;
-        action := TransposedMatMutable(action);
+    action := TransposedMatMutable(action);
 
-if Length(action) <> Length(nicebasis) then
-    ErrorNoReturn("what's wrong?");
-fi;
+    # CommonDiagonal2 should give one normalized character row for each basis
+    # vector. If that count already disagrees, then this commuting subgroup is
+    # not the kind of uniform radical subgroup that the C6 code expects.
+    if Length(action) <> Length(nicebasis) then
+        return fail;
+    fi;
 
     # The identical rows of action correspond to vectors in
     # a  homogeneous component
     s := Set( action );
 
-if Length(nicebasis) mod Length(s)  <> 0 then
-    ErrorNoReturn("what's wrong2?");
-fi;
+    # rewriteones/ActionOnBlocks treat equal rows as equal-size homogeneous
+    # blocks, so the number of distinct rows must divide the full dimension.
+    # If it does not, BlindDescent found a bad abelian witness rather than a
+    # valid C6 radical, and the caller must reject this attempt.
+    if Length(nicebasis) mod Length(s) <> 0 then
+        return fail;
+    fi;
     # all vectors in nicebasis whose rows in action are
     # identical form a block
     f := function (a, b) return Position(s,a) <= Position(s,b); end;
@@ -194,6 +199,32 @@ fi;
 
 end;
 
+
+# Let E be an extraspecial r-group, or one of symplectic type, modulo scalars.
+# Then E/Z(E) is a vector space over GF(r), and the commutator is a
+# non-degenerate alternating form on it: [x,y] = w^B(xZ,yZ) for a fixed
+# central element w of order r. A hyperbolic pair is a pair of matrices a, b
+# in E with B(aZ,bZ) <> 0, so [a,b] is a scalar matrix other than the identity.
+#
+# For a hyperbolic pair a, b: a basis of one eigenspace of a, followed by its
+# images under b, ..., b^(r-1), which are bases of the other eigenspaces.
+# Returns fail if a has no eigenspace of dimension r^(n-1) over GF(newq).
+RECOG.EigenspaceBasisOfHyperbolicPair := function(r,n,newq,a,b)
+    local sp,i,j;
+
+    sp := Eigenspaces(GF(newq),a);
+    if IsEmpty(sp) or Dimension(sp[1]) <> r^(n-1) then
+        return fail;
+    fi;
+    sp := List(GeneratorsOfVectorSpace(sp[1]), ShallowCopy);
+    for i in [1..r-1] do
+        for j in [1..r^(n-1)] do
+            sp[i*r^(n-1)+j] := sp[(i-1)*r^(n-1)+j]*b;
+        od;
+    od;
+    MakeImmutable(sp);
+    return sp;
+end;
 
 #creates a basis for a subgroup g of the extraspecial group
 RECOG.basis2:=function(r,n,q,g)
@@ -226,23 +257,17 @@ RECOG.basis2:=function(r,n,q,g)
        k:=1;
 
        repeat
-          if IsBound(gens[k]) then
-             if gens[k]<>gens[k][1,1]*One(g) then
-                a:=gens[k];
-                posa:=k;
-             else
-                k:=k+1;
-             fi;
-             Unbind(gens[k]);
-          else
-             k:=k+1;
+          if IsBound(gens[k]) and not RECOG.IsScalarMat(gens[k]) then
+             a:=gens[k];
+             posa:=k;
           fi;
+          Unbind(gens[k]);
+          k:=k+1;
        until posa > 0 or k > len;
        if posa > 0 then
-          k:=k+1;
           repeat
             if IsBound(gens[k]) then
-               if gens[k] = gens[k][1,1]*One(g) then
+               if RECOG.IsScalarMat(gens[k]) then
                   Unbind(gens[k]);
                   k:=k+1;
                elif gens[k]*a <> a*gens[k] then
@@ -258,27 +283,19 @@ RECOG.basis2:=function(r,n,q,g)
           until posb > 0 or k > len;
 
           if posb > 0 then # found a hyperbolic pair
+             # In an extraspecial group all commutators are central, and then
+             # each of a, b permutes the eigenspaces of the other cyclically.
+             if not RECOG.IsScalarMat(Comm(a,b)) then
+                 return fail;
+             fi;
+             spa := RECOG.EigenspaceBasisOfHyperbolicPair(r,n,newq,a,b);
+             spb := RECOG.EigenspaceBasisOfHyperbolicPair(r,n,newq,b,a);
+             if spa = fail or spb = fail then
+                 return fail;
+             fi;
              Add(list,a);
              Add(list,b);
-             spa := Eigenspaces(GF(newq),a)[1];
-             spa := List(GeneratorsOfVectorSpace(spa),z->ShallowCopy(z));
-             #list bases for other eigenspaces, in the order b permutes them
-                     for i in [1..r-1] do
-                        for j in [1..r^(n-1)] do
-                           spa[i*r^(n-1)+j]:=spa[(i-1)*r^(n-1)+j]*b;
-                        od;
-                     od;
-                     MakeImmutable(spa);
-                     Add(list2,spa);
-
-             spb := Eigenspaces(GF(newq),b)[1];
-             spb := List(GeneratorsOfVectorSpace(spb),z->ShallowCopy(z));
-             for i in [1..r-1] do
-                for j in [1..r^(n-1)] do
-                   spb[i*r^(n-1)+j]:=spb[(i-1)*r^(n-1)+j]*a;
-                od;
-             od;
-             MakeImmutable(spb);
+             Add(list2,spa);
              Add(list2,spb);
 
              ainv:=a^(-1);
@@ -299,7 +316,11 @@ RECOG.basis2:=function(r,n,q,g)
     Info(InfoRecog,3,"exit basis2");
 
     if Length(rad) > 0 then
-        return rec( basis := rec(), blocks := RECOG.RadBasis(r,n,q,rad) );
+        rad := RECOG.RadBasis(r,n,q,rad);
+        if rad = fail then
+            return fail;
+        fi;
+        return rec( basis := rec(), blocks := rad );
     else
         return rec( basis := rec(sympl:=list,es:=list2), blocks := [] );
     fi;
@@ -338,23 +359,6 @@ RECOG.check:=function(r,n,q,list,x,exp)
     return (x/y);
 end;
 
-#divides out the radical part of the bottom group
-#should return a scalar matrix
-RECOG.check2 := function(r,n,q,rad,x,coeffs)
-
-    local y,i;
-
-    #Print(List( coeffs, i-> IntFFE(i)), "\n" );
-
-    y := One(x);
-    for i in [1..Length(rad)] do
-      y := y*rad[i]^IntFFE(coeffs[i]);
-    od;
-
-    return (x/y);
-end;
-
-
 # rewrite an element of the normalizer of the extraspecial group
 # as 2n x 2n matrix over GF(r) (or as smaller matrix, if the
 # extraspecial group is just a subgroup of r^(1+2n) )
@@ -370,7 +374,7 @@ RECOG.rewriteones := function(r,n,q,data,blocks,x)
             xx := list[i]^x;
             exp := RECOG.exponents(r,n,q,data.es,xx);
             remain := RECOG.check(r,n,q,list,xx,exp);
-            if remain <> remain[1,1]*One(remain) then
+            if not RECOG.IsScalarMat(remain) then
                 return fail;
             fi;
             Add(mat, Z(r)^0*exp);
@@ -385,182 +389,6 @@ end;
 RECOG.HomFuncrewriteones := function(da,el)
   return RECOG.rewriteones(da.r,da.n,da.q,da.data,[],el);
 end;
-
-
-#   these functions were added by me to help test when
-#   an element of the normaliser powers up to a noncentral
-#   element of R.
-
-#finds the multiplicity of x-1 in x^n-1 factored over GF(p)
-RECOG.multiplicity:=function(p,n)
-    local  f, one, x, facs, l, i;
-
-   f:=GF(p);
-   one:=One(f);
-   x:=X(f);
-   facs:=Collected( Factors(x^n-one) );
-   l:=Length(facs);
-   i:=0;
-   repeat
-      i:=i+1;
-   until facs[i][1]=x-one;
-
-   return facs[i][2];
-end;
-
-# decompose a vector space into a sum of common eigenspaces
-# rad is generator list for an abelian matrix group
-RECOG.commondiagonal:=function(q,rad)
-    local int, es, int2, vs, nicebasis, i, j, k;
-
-    Info(InfoRecog,3,"enter diagonalization");
-
-    int:=Eigenspaces(GF(q^2),rad[1]);
-    for i in [2..Length(rad)] do
-        es:=Eigenspaces(GF(q^2),rad[i]);
-        int2:=[];
-        for j in [1..Length(int)] do
-            for k in [1..Length(es)] do
-                vs:=Intersection(int[j],es[k]);
-                if Dimension(vs)>0 then
-                   Add(int2,vs);
-                fi;
-            od;
-        od;
-        int:=int2;
-    od;
-    nicebasis:=Concatenation(List(int,x->GeneratorsOfVectorSpace(x)));
-    MakeImmutable(nicebasis);
-
-    Info(InfoRecog,3,"exit diagonalization");
-    return nicebasis;
-end;
-
-#creates a basis for a subgroup g of the extraspecial group
-RECOG.basis:=function(r,n,q,g)
-    local xxx,
-    a,b,spa,i,j,k,len,gens,list,list2,spb,ainv,binv,powers,posa,rad,
-          radoutput;
-
-    Info(InfoRecog,3,"enter basis");
-
-
-    list:=[]; #this will contain the generators for the nonsingular part
-    list2:=[]; #this will contain the eigenspace bases for the generators
-    rad:=[]; #this will contain generators for the radical
-    len:=Length(GeneratorsOfGroup(g));
-    gens:=[];
-    for i in [1..len] do
-      Add(gens,GeneratorsOfGroup(g)[i]);
-    od;
-    Add(gens,One(gens[1]));
-    len:=len+1;
-
-    repeat
-      k:=0;
-
-      repeat
-        k:=k+1;
-        a:=gens[k];
-      until a<>a[1,1]*One(a) or k=len;
-      posa:=k;
-      if k<len then
-        repeat
-           k:=k+1;
-           b:=gens[k];
-        until a*b <> b*a or k=len;
-      fi;
-      if k<len then #we found a hyperbolic pair
-        Add(list,a);
-        Add(list,b);
-
-        spa:=Eigenspaces(GF(q^2),a)[1];
-        spa:=List(GeneratorsOfVectorSpace(spa),z->ShallowCopy(z));
-        #list bases for other eigenspaces, in the order b permutes them
-        for i in [1..r-1] do
-          for j in [1..r^(n-1)] do
-            spa[i*r^(n-1)+j]:=spa[(i-1)*r^(n-1)+j]*b;
-          od;
-        od;
-        MakeImmutable(spa);
-        Add(list2,spa);
-
-        spb:=Eigenspaces(GF(q^2),b)[1];
-        spb:=List(GeneratorsOfVectorSpace(spb),z->ShallowCopy(z));
-        for i in [1..r-1] do
-          for j in [1..r^(n-1)] do
-            spb[i*r^(n-1)+j]:=spb[(i-1)*r^(n-1)+j]*a;
-          od;
-        od;
-        MakeImmutable(spb);
-        Add(list2,spb);
-
-        ainv:=a^(-1);
-        binv:=b^(-1);
-
-        for j in [1..len] do
-          powers:=RECOG.whichpower(r,n,q,spa,spb,gens[j]);
-          gens[j]:=gens[j]*(ainv^powers[1])*(binv^powers[2]);
-        od;
-      fi;
-      if k=len and posa<k then #a is in the center, but not scalar
-         Add(rad,a);
-         for i in [posa..len-1] do
-             gens[i]:=gens[i+1];
-         od;
-         len:=len-1;
-         k:=0;
-      fi;
-    until k>=len;
-
-    radoutput := RECOG.RadBasis(r,n,q,rad);
-
-    Info(InfoRecog,3,"exit basis");
-
-    return rec(sympl:=list,es:=list2,nicebasis:=radoutput[1],
-       niceinv:=radoutput[2], vs:=radoutput[3], rad:=radoutput[4]);
-
-end;
-
-
-
-# RECOG.TestAbelianOld := function (n,grp,u)
-# 
-#     local list, x, y, limu, randlist, randgens;
-# 
-#         list := [u];
-#         if Length(GeneratorsOfGroup(grp)) > 3 then
-#             limu := 16 * n;
-#     else
-#         limu := 13 * n;
-#         fi;
-# 
-#     while limu > 0 do
-#             limu := limu - 1;
-#             x  := RandomSubproduct(list);
-#             y  := RandomSubproduct(list);
-#         x  := Comm(x,y);
-#         if x <> x[1,1] * One(x) then
-#         return [false,x];
-#         fi;
-#             randlist:= RandomSubproduct(list);
-#             if randlist <> One(grp) then
-#                 if Length(GeneratorsOfGroup(grp)) > 3 then
-#                     randgens:= RandomSubproduct(grp);
-#                     if randgens <> One(grp) then
-#                         Add(list,randlist^randgens);
-#                     fi;
-#                 else # for short generator lists, conjugate with all gens
-#                     for randgens in GeneratorsOfGroup(grp) do
-#                         Add(list, randlist^randgens);
-#                     od;
-#                 fi;
-#             fi;
-#     od;
-# 
-#     return [true,u,list];
-# 
-# end;
 
 
 #############################################################################
@@ -580,10 +408,10 @@ RECOG.TestAbelian := function (n,grp,u)
         y  := RandomSubproduct(list);
         # check whether y commutes with the element computed
         # in the previous iteration
-        x := list[Length(list)];
+        x := Last(list);
         h := x * y; g := y * x;
         pos := PositionNonZero( h[1] );
-        if g <> g[1][pos]/h[1][pos]   * h then
+        if not IsEqualProjective(g, h) then
             # x and y do not commute
              return [ false, g/h ];
         fi;
@@ -591,7 +419,7 @@ RECOG.TestAbelian := function (n,grp,u)
         x := y^PseudoRandom(grp);
         h := x * y; g := y * x;
         pos := PositionNonZero( h[1] );
-        if g <> g[1][pos]/h[1][pos]   * h then
+        if not IsEqualProjective(g, h) then
             # x and y do not commute
              return [ false, g/h ];
         fi;
@@ -634,9 +462,9 @@ RECOG.BlindDescent := function(r,n,grp,limit)
                 return [y^(oy/r),abel[3]];
             fi;
         fi;
-        for p in Union(List( Collected(Factors(oy)), i->i[1]),[1]) do
+        for p in Union(List( Collected(FactorsInt(oy)), i->i[1]),[1]) do
             z :=Comm(x,y^(oy/p));
-            if z <> z[1,1] * One(z) then
+            if not RECOG.IsScalarMat(z) then
                 x := z;
             fi;
         od;
@@ -656,9 +484,13 @@ RECOG.BlindDescent := function(r,n,grp,limit)
 end;
 
 
+# Bound on the rounds that enlarge the span of the <r>-core conjugates in
+# New2RecogniseC6, per dimension of R/Z(R).
+RECOG.C6ClosureRoundsPerDim := 4;
+
 #############################################################################
 ##
-#F  RecogniseC6() . . . . . . . . . . . . . . . .
+#F  RECOG.New2RecogniseC6( <grp> )
 ## the algorithm to recognise, constructively, when <grp> is a subgroup
 ## of the normaliser of symplectic type r-group.
 ## the output is a record having the following fields:
@@ -668,12 +500,12 @@ end;
 ##  .<r>     = the r for the symplectic type r-group
 ##  .<n>     = r^n is the dimension of <grp>
 ##  .<q>     = field size of given representation
-## or fail to indicate (possibly temporary) failure or false to indicate
-## that it failed forever, so there is no point to call it again.
+## or TemporaryFailure to indicate temporary failure or NeverApplicable to
+## indicate that it failed forever, so there is no point to call it again.
 RECOG.New2RecogniseC6 := function(grp)
 
     local   type, blocks, spaces, xxx, d, b, ppi,
-            r, n, q, u, rgrp, grpbasis, igens, list, i, grp1;
+            r, n, q, u, rlist, round, grpbasis, igens, list, i, grp1;
 
     d := DimensionOfMatrixGroup(grp);
     q := Size(FieldOfMatrixGroup(grp));
@@ -697,21 +529,36 @@ RECOG.New2RecogniseC6 := function(grp)
     u := b[1];
 
     ## take enough conjugates to generate the <r>-core
-    rgrp := Group(b[2]);
-    ## try to find a set of standard gens for <rgrp>
-    grpbasis := RECOG.basis2(r,n,q,rgrp);
+    rlist := b[2];
+    for round in [0 .. RECOG.C6ClosureRoundsPerDim * 2 * n] do
+        ## try to find a set of standard gens for <rlist>
+        grpbasis := RECOG.basis2(r,n,q,Group(rlist));
+        # BlindDescent is randomized and only tests for an abelian witness. If
+        # the stronger basis construction fails, reject this C6 attempt and let
+        # method selection retry later instead of aborting recognition.
+        if grpbasis = fail then
+            return TemporaryFailure;
+        fi;
 
-    ## construct image of <grp> in classical group
-    Info(InfoRecog,3,"enter image computation");
-    igens := List(GeneratorsOfGroup(grp),
-               x->RECOG.rewriteones(r,n,q,grpbasis.basis,grpbasis.blocks,x));
-    Info(InfoRecog,3,"exit image computation");
-    if Position(igens,fail) = fail then
-        return rec( igens := igens, basis := grpbasis,
-                    r := r, n := n, q := q );
-    else
-        return TemporaryFailure;
-    fi;
+        ## construct image of <grp> in classical group
+        Info(InfoRecog,3,"enter image computation");
+        igens := List(GeneratorsOfGroup(grp),
+                   x->RECOG.rewriteones(r,n,q,grpbasis.basis,grpbasis.blocks,x));
+        Info(InfoRecog,3,"exit image computation");
+        if not fail in igens then
+            return rec( igens := igens, basis := grpbasis,
+                        r := r, n := n, q := q );
+        fi;
+
+        # <rlist> spans a subspace of R/Z(R) that the generators which failed
+        # to rewrite do not normalise, for example because the pseudo-random
+        # conjugators in TestAbelian were badly mixed. Add conjugates under
+        # those generators; each enlarges the span with probability >= 1/2.
+        for i in Positions(igens, fail) do
+            Add(rlist, RandomSubproduct(rlist)^GeneratorsOfGroup(grp)[i]);
+        od;
+    od;
+    return TemporaryFailure;
 
 end;
 
@@ -722,13 +569,15 @@ end;
 #! and integer <M>n</M> then the method
 #! returns <K>NeverApplicable</K>. Otherwise, it returns either a homomorphism of
 #! <A>G</A> into <M>Sp(2n,r)</M>, or a homomorphism into the C2 permutation
-#! action of <A>G</A> on a decomposition of <M>GF(q)^d</M>, or <K>fail</K>.
+#! action of <A>G</A> on a decomposition of <M>GF(q)^d</M>, or
+#! <K>TemporaryFailure</K>. It is based on <Cite Key="BNS06"/>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "C6",
+BindRecogMethod("FindHomMethodsProjective", "C6",
 "find either an (imprimitive) action or a symplectic one",
-function(ri, G)
-    local r,re,hom;
+function(ri)
+    local G,r,re,hom;
 
+    G := Grp(ri);
     RECOG.SetPseudoRandomStamp(G,"C6");
 
     re := RECOG.New2RecogniseC6(G);
@@ -862,7 +711,7 @@ RECOG.MakeC6Group := function(g,over,p)
     basis := Concatenation(chis,ws);
     newgens := List(GeneratorsOfGroup(g), x->basis*x*basis^-1);
     #
-    # Now thw basis will be in bijection with F_r^k
+    # Now the basis will be in bijection with F_r^k
     #
     labels := Elements(FullRowSpace(f,k));
     basis := CanonicalBasis(FullRowSpace(f,k));

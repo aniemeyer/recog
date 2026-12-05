@@ -4,8 +4,6 @@
 ##  which provides a collection of methods for the constructive recognition
 ##  of groups.
 ##
-##  This files's authors include Max Neunhöffer, Ákos Seress.
-##
 ##  Copyright of recog belongs to its developers whose names are too numerous
 ##  to list here. Please refer to the COPYRIGHT file for details.
 ##
@@ -113,9 +111,9 @@ InstallGlobalFunction( DoHintedStabChain, function(ri,G,hint)
     finder := AtlasProgram(hint.name,"find");
     if finder = fail then
         Info(InfoRecog,1,"Expected BBox finder for stdgens of ",hint.name,
-             " not availabe!");
+             " not available!");
         Info(InfoRecog,1,"Check your AtlasRep installation!");
-        return fail;
+        return TemporaryFailure;
     fi;
     gm := Group(ri!.gensHmem);
     gm!.pseudorandomfunc := [rec(
@@ -126,7 +124,7 @@ InstallGlobalFunction( DoHintedStabChain, function(ri,G,hint)
                               rec( orderfunction := RECOG.ProjectiveOrder ) );
     if stdgens = fail or stdgens = "timeout" then
         Info(InfoRecog,2,"Stdgens finder did not succeed for ",hint.name);
-        return fail;
+        return TemporaryFailure;
     fi;
     stdgens := stdgens.gens;
     #Setslptostd(ri,SLPOfElms(stdgens));
@@ -146,7 +144,7 @@ InstallGlobalFunction( DoHintedStabChain, function(ri,G,hint)
                 Info(InfoRecog,1,"Expected maximal subgroup slp of ",hint.name,
                      " not available!");
                 Info(InfoRecog,1,"Check your AtlasRep installation!");
-                return fail;
+                return TemporaryFailure;
             fi;
             maxgens := ResultOfStraightLineProgram(s.program,
                                                    StripMemory(stdgens));
@@ -160,8 +158,7 @@ InstallGlobalFunction( DoHintedStabChain, function(ri,G,hint)
             for c in cf do
                 homs := MTX.Homomorphisms(c,m);
                 if Length(homs) > 0 then
-                    ConvertToMatrixRep(homs[1],ri!.field);
-                    b := MutableCopyMat(homs[1]);
+                    b := RECOG.MutableCopyMatOverField(homs[1],ri!.field);
                     break;
                 fi;
                 # Some must be in the socle, so this terminates with break!
@@ -195,11 +192,12 @@ InstallGlobalFunction( DoHintedStabChain, function(ri,G,hint)
             fi;
             SetIsRecogInfoForAlmostSimpleGroup(ri,true);
             ri!.comment := hint.name;
-            return true;
+            SetLeafData(ri,RECOG.LeafDataForHint(hint.name));
+            return Success;
         od;
     fi;
     Info( InfoRecog, 2, "Got stab chain hint, not yet implemented!" );
-    return fail;
+    return TemporaryFailure;
   end );
 
 InstallGlobalFunction( DoHintedLowIndex, function(ri,G,hint)
@@ -210,13 +208,20 @@ InstallGlobalFunction( DoHintedLowIndex, function(ri,G,hint)
 
   fld := ri!.field;
   d := ri!.dimension;
+  triesinnerlimit := RECOG.ParseNumber(hint.triesforgens,d,"1d");
+  trieslimit := RECOG.ParseNumber(hint.tries,d,10);
+  numberrandgens := RECOG.ParseNumber(hint.numberrandgens,d,2);
+  orblenlimit := RECOG.ParseNumber(hint.orblenlimit,d,"4d");
   if IsBound(hint.elordersstart) then
       i := 0;
       repeat
           i := i + 1;
-          if i > 10000 then
-              ErrorNoReturn("possible infinite loop in DoHintedLowIndex, ",
-                            "wrong hints?");
+          if i > triesinnerlimit then
+              Info(InfoRecog,2,
+                   "Did not find a start element with one of the hinted ",
+                   "orders ",hint.elordersstart," after ",triesinnerlimit,
+                   " tries.");
+              return TemporaryFailure;
           fi;
           x := PseudoRandom(G);
       until Order(x) in hint.elordersstart;
@@ -226,10 +231,6 @@ InstallGlobalFunction( DoHintedLowIndex, function(ri,G,hint)
   fi;
 
   tries := 0;
-  numberrandgens := RECOG.ParseNumber(hint.numberrandgens,d,2);
-  triesinnerlimit := RECOG.ParseNumber(hint.triesforgens,d,"1d");
-  trieslimit := RECOG.ParseNumber(hint.tries,d,10);
-  orblenlimit := RECOG.ParseNumber(hint.orblenlimit,d,"4d");
   Info(InfoRecog,3,"Using numberrandgens=",numberrandgens,
        " triesinnerlimit=",triesinnerlimit," trieslimit=",trieslimit,
        " orblenlimit=",orblenlimit);
@@ -251,7 +252,7 @@ InstallGlobalFunction( DoHintedLowIndex, function(ri,G,hint)
               triesinner := triesinner + 1;
               hm := GModuleByMats(gens,fld);
               if MTX.IsIrreducible(hm) then
-                  Unbind(gens[Length(gens)]);
+                  Remove(gens);
               fi;
           od;
       fi;
@@ -264,21 +265,18 @@ InstallGlobalFunction( DoHintedLowIndex, function(ri,G,hint)
               s := MTX.ProperSubmoduleBasis(hm);
               Add(bas,s);
           od;
-          Unbind(bas[Length(bas)]);
-          s := bas[Length(bas)];
-          for i in [Length(bas)-1,Length(bas)-2..1] do
-              s := s * bas[i];
+          Remove(bas); # drop last element, which is `fail`
+          s := Remove(bas);
+          while Length(bas) > 0 do
+              s := s * Remove(bas);
           od;
           # Now s is the basis of a minimal submodule, permute that:
-          s := MutableCopyMat(s);
+          s := RECOG.MutableCopyMatOverField(s, fld);
           TriangulizeMat(s);
-          # FIXME: this will be unnecessary:
-          ConvertToMatrixRep(s);
           Info(InfoRecog,2,"Found invariant subspace of dimension ",
                Length(s),", enumerating orbit...");
           if not IsBound(hint.subspacedims) or
              Length(s) in hint.subspacedims then
-              #orb := RECOG.OrbitSubspaceWithLimit(G,s,orblenlimit);
               orb := Orb(G,s,OnSubspacesByCanonicalBasis,
                          rec(storenumbers := true,
                              hashlen := NextPrimeInt(2*orblenlimit)));
@@ -303,7 +301,7 @@ InstallGlobalFunction( DoHintedLowIndex, function(ri,G,hint)
                   fi;
                   SetHomom(ri,hom);
                   Setmethodsforimage(ri,FindHomDbPerm);
-                  return true;
+                  return Success;
               fi;
           else
               Info(InfoRecog,2,"Subspace dimension not as expected, ",
@@ -312,7 +310,7 @@ InstallGlobalFunction( DoHintedLowIndex, function(ri,G,hint)
       fi;
       tries := tries + 1;
   until tries > trieslimit;
-  return fail;
+  return TemporaryFailure;
 end );
 
 # We start a database of hints, whenever we discover a certain group, we
@@ -361,7 +359,7 @@ RECOG.ProduceTrivialStabChainHint := function(name,reps,maxes)
           t := Runtime();
           res := DoHintedStabChain(ri,g,hint);
           t := Runtime() - t;
-          if res = true then
+          if res = Success then
               o := ri!.stabilizerchain!.orb;
               x := o[1];
               if IsMatrix(x) then
@@ -369,7 +367,7 @@ RECOG.ProduceTrivialStabChainHint := function(name,reps,maxes)
               else
                   Add(values,[QuoInt(Length(o)+99,100),Length(o)]);
               fi;
-              Print("value=",values[Length(values)]," time=",t," orblen=",
+              Print("value=",Last(values)," time=",t," orblen=",
                     Length(o)," subspace=");
               ViewObj(x);
               Print("\n");
@@ -467,7 +465,7 @@ end;
 # can lead to an infinite loop in DoHintedLowIndex, because
 # elordersstart suggests searching for elements of order 31,
 #  but no such elements are found.
-# See also https://github.com/gap-system/recog/issues/6
+# See also https://github.com/gap-packages/recog/issues/6
 # InstallAlmostSimpleHint( "L2(31)", "LowIndexHint",
 #   rec( characteristics := [31], dimensions := [1,2,3],
 #        elordersstart := [31], numberrandgens := 2, tries := 1,
@@ -644,7 +642,7 @@ RECOG.MakePSL2Hint := function( name, G )
   q := Size(f);
   p := Characteristic(f);
   d := DimensionOfMatrixGroup(G);
-  defchar := Factors(name[3])[1];
+  defchar := FactorsInt(name[3])[1];
   if p = defchar then
       return fail;
   fi;
@@ -659,29 +657,50 @@ end;
 # is used in FindHomMethodsProjective.ComputeSimpleSocle
 # it computes the non-abelian simple socle randomly (it might
 # underestimates it)
-# if called for an abelian group (even a group with nilpotence class smaller
-# than 3?) it runs in an infinite loop
+# if it cannot find a suitable witness quickly enough, it returns fail
 RECOG.simplesocle := function(ri,g)
-  local x,y,comm,comm2,comm3,gensH;
+  local x,comm,comm2,comm3,gensH,bound,tries,FindNonTrivial;
 
-  repeat
-    x:=RandomElm(ri,"simplesocle",true).el;
-  until not ri!.isone(x);
+  # If H is almost simple with socle S, then the classification of finite
+  # simple groups implies H''' = S. This is because H / S embeds into Out(S),
+  # which is solvable of derived length at most 3. Thus the normal closure in
+  # H of any non-trivial element of H''' is S. Since both the random search
+  # and FastNormalClosure are only heuristics here, this routine must be
+  # allowed to give up.
+  bound := 5 * ri!.dimension;  # this is an arbitrary bound, could be tuned
+  tries := 0;
+  FindNonTrivial := function(f)
+    local i,el;
+    while tries < bound do
+        tries := tries + 1;
+        el := f(RandomElm(ri,"simplesocle",false).el);
+        if not ri!.isone(el) then
+            return el;
+        fi;
+    od;
+    return fail;
+  end;
 
-  repeat
-    y:=RandomElm(ri,"simplesocle",true).el;
-    comm:=Comm(x,y);
-  until not ri!.isone(comm);
+  # find a non-trivial element of g
+  x := FindNonTrivial(x -> x);
+  if x = fail then
+      return fail;
+  fi;
 
-  repeat
-    y:=RandomElm(ri,"simplesocle",true).el;
-    comm2:=Comm(comm,comm^y);
-  until not ri!.isone(comm2);
+  comm := FindNonTrivial(y -> Comm(x,y));
+  if comm = fail then
+      return fail;
+  fi;
 
-  repeat
-    y:=RandomElm(ri,"simplesocle",true).el;
-    comm3:=Comm(comm2,comm2^y);
-  until not ri!.isone(comm3);
+  comm2 := FindNonTrivial(y -> Comm(comm,comm^y));
+  if comm2 = fail then
+      return fail;
+  fi;
+
+  comm3 := FindNonTrivial(y -> Comm(comm2,comm2^y));
+  if comm3 = fail then
+      return fail;
+  fi;
 
   gensH:=FastNormalClosure(g,[comm3],20);
 
@@ -695,12 +714,18 @@ end;
 #! computed the function does not need to be called again for this
 #! node and therefore returns <K>NeverApplicable</K>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "ComputeSimpleSocle",
+BindRecogMethod("FindHomMethodsProjective", "ComputeSimpleSocle",
 "compute simple socle of almost simple group",
-function(ri,G)
-  local x;
+function(ri)
+  local G,soclegens,x;
+  G := Grp(ri);
   RECOG.SetPseudoRandomStamp(G,"ComputeSimpleSocle");
-  ri!.simplesocle := Group(RECOG.simplesocle(ri,G));
+  soclegens := RECOG.simplesocle(ri,G);
+  if soclegens = fail then
+      Info(InfoRecog,2,"ComputeSimpleSocle: giving up.");
+      return TemporaryFailure;
+  fi;
+  ri!.simplesocle := Group(soclegens);
   ri!.simplesoclepr := ProductReplacer(ri!.simplesocle);
   ri!.simplesoclerand := EmptyPlist(100);
   Append(ri!.simplesoclerand,GeneratorsOfGroup(ri!.simplesocle));
@@ -742,23 +767,30 @@ end;
 #! is of Lie type and the characteristic of <A>G</A> if it is of
 #! Lie type. In the case when <A>G</A> is of Lie type of characteristic
 #! different from <M>p</M>, the method also provides
-#! a short list of the possible isomorphism types of <A>G</A>.
+#! a short list of the possible isomorphism types of <A>G</A>. If a candidate
+#! is <M>PSL(d,q)</M> with <M>d \geq 3</M>, the method tries to recognise
+#! <A>G</A> constructively with the black box algorithm of
+#! <Cite Key="KS01"/>.
 #!
 #! This method assumes that its input is neither alternating nor sporadic and
 #! that <Ref Func="ComputeSimpleSocle"/> has already been called.
 #!
 #! This recognition method is based on the paper <Cite Key="KS09"/>.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "ThreeLargeElOrders",
-"recognise Lie type groups and get its characteristic",
-function(ri,G)
-  local hint,name,namecat,p,res;
+BindRecogMethod("FindHomMethodsProjective", "ThreeLargeElOrders",
+"recognise Lie type groups and get their characteristic",
+function(ri)
+  local G,hint,name,namecat,p,res;
+  G := Grp(ri);
+  if not IsBound(ri!.simplesocle) then
+      return TemporaryFailure;
+  fi;
   RECOG.SetPseudoRandomStamp(G,"ThreeLargeElOrders");
   ri!.simplesoclerandp := 0;
   p := RECOG.findchar(ri,ri!.simplesocle,RECOG.RandElFuncSimpleSocle);
   if p = Characteristic(ri!.field) then
       Info(InfoRecog,2,"ThreeLargeElOrders: defining characteristic p=",p);
-      return false; # FIXME: false = NeverApplicable here really correct?
+      return NeverApplicable; # FIXME: NeverApplicable here really correct?
   fi;
   # Try all possibilities:
   Info(InfoRecog,2,"ThreeLargeElOrders: found ",p);
@@ -771,10 +803,10 @@ function(ri,G)
               if hint <> fail then
                   res := DoHintedLowIndex(ri,G,hint);
               else   # we use Pete Brooksbank's methods
-                  return SLCR.FindHom(ri,G,2,name[3]);
+                  res := SLCR.FindHom(ri,G,2,name[3]);
               fi;
           else
-              return SLCR.FindHom(ri,G,name[2],name[3]);
+              res := SLCR.FindHom(ri,G,name[2],name[3]);
           fi;
       else
           if Length(name) = 3 then
@@ -786,12 +818,12 @@ function(ri,G)
           fi;
           res := LookupHintForSimple(ri,G,namecat);
       fi;
-      if res = true then
+      if res = Success then
           return Success;
       fi;
   od;
   Info(InfoRecog,2,"Did not succeed with hints, giving up...");
-  return fail; # FIXME: fail = TemporaryFailure here really correct?
+  return TemporaryFailure; # FIXME: TemporaryFailure here really correct?
 end);
 
 # RECOG.DegreeAlternating := function (orders)
@@ -800,7 +832,7 @@ end);
 #     prims := [];
 #     for m in orders do
 #         if m > 1 then
-#             f := Collected(Factors(m));
+#             f := Collected(FactorsInt(m));
 #             Sort(f);
 #             n := Sum(f, x->x[1]^x[2]);
 #             if f[1][1] = 2 then n := n+2; fi;
@@ -935,17 +967,23 @@ RECOG.HomFDPM := function(data,x)
 end;
 
 #! @BeginChunk AltSymBBByDegree
-#! This method is a black box constructive (?) recognition of alternating
-#! and symmetric groups.
-#! 
-#! This algorithm is probably based on the paper <Cite Key="BLGN+05"/>.
+#! This method recognises <M>A_n</M> or <M>S_n</M> acting on its fully deleted
+#! permutation module, of dimension <M>d = n-1</M> or <M>d = n-2</M>, with the
+#! algorithm of <Cite Key="BLGN+05"/>. It returns <K>NeverApplicable</K> if
+#! the order of a random element has a prime divisor larger than <M>d+2</M>,
+#! since no element of <M>S_n</M> with <M>n \le d+2</M> has such an order.
+#! For <M>d \ge 6</M> it then tries to recognise <A>G</A> on the fully deleted
+#! permutation module. If that succeeds, it maps <A>G</A> onto the permutation
+#! group of degree <M>n</M>, whose recognition continues with the methods for
+#! permutation groups. Otherwise it returns <K>TemporaryFailure</K>.
 #! @EndChunk
 # subroutines are in AnSnOnFDPM.gi and also paper reference
-BindRecogMethod(FindHomMethodsProjective, "AltSymBBByDegree",
-"try BB recognition for dim+1 and/or dim+2 if sensible",
-function(ri,G)
-  local GG,Gm,RecSnAnEq,RecSnAnIsOne,d,deg,f,fact,hom,newgens,o,orders,p,primes,
+BindRecogMethod("FindHomMethodsProjective", "AltSymBBByDegree",
+"recognise An or Sn on its fully deleted permutation module",
+function(ri)
+  local G,GG,Gm,RecSnAnEq,RecSnAnIsOne,d,deg,f,fact,hom,newgens,o,orders,p,primes,
         r,totry;
+  G := Grp(ri);
   RECOG.SetPseudoRandomStamp(G,"AltSymBBByDegree");
   d := ri!.dimension;
   orders := RandomOrdersSeen(ri);
@@ -1330,11 +1368,12 @@ end;
 #! Afterwards it creates hints that come out of a table for the sporadic
 #! simple groups.
 #! @EndChunk
-BindRecogMethod(FindHomMethodsProjective, "SporadicsByOrders",
+BindRecogMethod("FindHomMethodsProjective", "SporadicsByOrders",
 "generate a few random elements and compute the proj. orders",
-function(ri,G)
-  local count,gens,i,j,jj,k,killers,l,limit,o,ordersseen,pp,r,raus,res,x;
+function(ri)
+  local G,count,gens,i,j,jj,k,killers,l,limit,o,ordersseen,pp,r,raus,res,x;
 
+  G := Grp(ri);
   RECOG.SetPseudoRandomStamp(G,"SporadicsByOrders");
 
   l := [1..Length(RECOG.SporadicsNames)];
@@ -1432,20 +1471,20 @@ function(ri,G)
   for i in [1..Length(l)] do
       Info(InfoRecog,2,"Trying hint for ",RECOG.SporadicsNames[l[i]],"...");
       res := LookupHintForSimple(ri,G,RECOG.SporadicsNames[l[i]]);
-      if res = true then
+      if res = Success then
           return Success;
       fi;
       if IsBound(RECOG.SporadicsWorkers[l[i]]) then
           Info(InfoRecog,2,"Calling its installed worker...");
           res := RECOG.SporadicsWorkers[l[1]](RECOG.SporadicsNames[l[i]],
                                         RECOG.SporadicsSizes[l[i]],ri,G);
-          if res = true then
+          if res = Success then
               return Success;
           fi;
       fi;
       Info(InfoRecog,2,"This did not work.");
   od;
-  return false; # FIXME: false = NeverApplicable here really correct?
+  return NeverApplicable; # FIXME: NeverApplicable here really correct?
 end);
 
 # Data for the function NameSporadic
@@ -1529,10 +1568,9 @@ RECOG.NameSporadicData := MakeImmutable([
 #! simple groups nor the Monster and the Baby Monster group. It is based on the
 #! Magma v2.24.10 function <C>RecognizeSporadic</C>.
 #! @EndChunk
-# TODO G is unused
-BindRecogMethod(FindHomMethodsProjective, "NameSporadic",
+BindRecogMethod("FindHomMethodsProjective", "NameSporadic",
 "generate maximal orders",
-function(ri, G)
+function(ri)
     local orders, setOfOrders, maximalOrders, isMaximal,
         namesOfPossibleSporadics, res, i, j, data, name;
     orders := [];
@@ -1543,8 +1581,8 @@ function(ri, G)
     # Compute maximal orders. Maximal in the sense that it does not divide the
     # order of another group element.
     setOfOrders := AsSet(orders);
-    # All orders we look for are <= 66.
-    if setOfOrders[Length(setOfOrders)] > 67 then
+    # All orders we look for are <= 67.
+    if Last(setOfOrders) > 67 then
         return NeverApplicable;
     fi;
     maximalOrders := [];
@@ -1583,7 +1621,7 @@ function(ri, G)
         Info(InfoRecog, 2, "Trying hint for ", name,
              "...");
         res := LookupHintForSimple(ri, Grp(ri), name);
-        if res = true then return Success; fi;
+        if res = Success then return Success; fi;
         Info(InfoRecog, 2, "This did not work.");
     od;
     return NeverApplicable;
